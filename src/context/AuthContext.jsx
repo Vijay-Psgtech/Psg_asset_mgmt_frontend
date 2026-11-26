@@ -72,12 +72,10 @@ export function AuthProvider({ children }) {
     return data.user;
   }, []);
 
-  const switchInstitution = useCallback(async (institutionId) => {
+  const switchInstitution = useCallback(async (institutionId = null) => {
     const { data } = await client.post('/auth/switch-institution', { institutionId });
     setAccessToken(data.accessToken);
     setUser(data.user);
-    const institutionList = await client.get('/auth/institutions');
-    setInstitutions(institutionList.data.institutions || []);
     return data.user;
   }, []);
 
