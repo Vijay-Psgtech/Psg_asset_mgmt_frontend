@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import StockStatusBadge from '../components/StockStatusBadge.jsx';
 import StockItemModal from '../components/StockItemModal.jsx';
 import AccessoryCheckoutModal from '../components/AccessoryCheckoutModal.jsx';
@@ -56,7 +57,6 @@ export default function Accessories() {
         name: `${row.name} (copy)`, category: row.category, manufacturer: row.manufacturer,
         modelNumber: row.modelNumber, totalQty: row.totalQty, minQty: row.minQty,
         purchaseDate: row.purchaseDate, cost: row.cost, notes: row.notes,
-        institutionId: row.institution?.id || row.institution?._id || row.institution,
       });
       load();
     } catch (err) { setError(err.response?.data?.message || 'Could not clone accessory.'); }
@@ -135,7 +135,7 @@ export default function Accessories() {
                     </tr>
                   ) : (
                     rows.map((row) => (
-                      <tr key={row._id} className="hover:bg-[#f8fafc]">
+                      <DetailTableRow key={row._id} record={row} title="Accessory details" className="hover:bg-[#f8fafc]">
                         <td className="px-4 py-3 text-[#172033]">
                           <div className="font-medium">{row.name}</div>
                           <div className="text-xs text-[#738299]">{row.category || '—'}</div>
@@ -166,7 +166,7 @@ export default function Accessories() {
                             <button onClick={() => remove(row)} className="border border-red-200 bg-red-50 px-3 py-1 text-[10px] uppercase tracking-[0.18em] text-red-500 hover:bg-red-100">Delete</button>
                           </div>
                         </td>
-                      </tr>
+                      </DetailTableRow>
                     ))
                   )}
                 </tbody>

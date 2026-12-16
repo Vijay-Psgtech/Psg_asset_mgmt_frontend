@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import client, { setAccessToken } from '../api/client.js';
 
-const AuthContext = createContext(null);
+export const AuthContext = createContext(null);
 const SESSION_HINT_KEY = 'assetrak_had_session';
 
 export function AuthProvider({ children }) {
@@ -61,9 +61,9 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener('auth:expired', onExpired);
   }, [bootstrap]);
 
-  const login = useCallback(async (email, password, institutionId = null) => {
+  const login = useCallback(async (email, password, institutionId = null, authSource = 'local') => {
     setBootstrapError('');
-    const { data } = await client.post('/auth/login', { email: email.trim(), password, institutionId });
+    const { data } = await client.post('/auth/login', { email: email.trim(), password, institutionId, authSource });
     setAccessToken(data.accessToken);
     setUser(data.user);
     const institutionList = await client.get('/auth/institutions');

@@ -6,7 +6,7 @@ const CATEGORIES = [
   { value: '', label: 'All' },
   { value: 'invoice', label: 'Invoice' },
   { value: 'warranty', label: 'Warranty' },
-  { value: 'manual', label: 'Manual' },
+  { value: 'manual', label: 'Manual' },   
   { value: 'insurance', label: 'Insurance' },
   { value: 'other', label: 'Other' },
 ];
@@ -32,14 +32,20 @@ function fileIcon(mimeType) {
   if (mimeType?.includes('sheet') || mimeType?.includes('excel')) return '📊';
   if (mimeType?.includes('word') || mimeType?.includes('document')) return '📝';
   return '📎';
-    }
+}
+
+function getRequestErrorMessage(error, fallback) {
+  if (error.response?.status === 401) return 'Your session has expired. Sign in again to continue.';
+  if (error.response?.status === 403) return error.response.data?.message || 'You do not have access to documents.';
+  return fallback;
+}
   
 export default function Documents() {
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
   const [category, setCategory] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true);          
   const [error, setError] = useState('');
 
   const fetchDocs = useCallback(async (page = 1) => {
@@ -51,8 +57,8 @@ export default function Documents() {
       });
       setItems(data.items);
       setPagination(data.pagination);
-    } catch {
-      setError('Could not load documents - try again');
+    } catch (requestError) {
+      setError(getRequestErrorMessage(requestError, 'Could not load documents - try again'));
     } finally {   
       setLoading(false);
     }
@@ -72,8 +78,8 @@ export default function Documents() {
       link.download = originalName || 'document';
       link.click();
       URL.revokeObjectURL(url);
-    } catch {
-      setError('Could not download the document - try again');
+    } catch (requestError) {
+      setError(getRequestErrorMessage(requestError, 'Could not download the document - try again'));
     }
   };
 
@@ -82,8 +88,8 @@ export default function Documents() {
     try {
       await api.delete(`/assets/${assetId}/documents/${docId}`);
       setItems((prev) => prev.filter((d) => d._id !== docId));
-    } catch {
-      setError('Could not delete the document - try again');
+    } catch (requestError) {
+      setError(getRequestErrorMessage(requestError, 'Could not delete the document - try again'));
     }
   };
 

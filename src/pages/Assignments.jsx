@@ -1,7 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 import AssignmentModal from '../components/AssignmentModal.jsx';
+import BulkCheckoutModal from '../components/BulkCheckoutModal.jsx';
 
 const TABS = [
   { key: 'all', label: 'All' },
@@ -11,12 +14,14 @@ const TABS = [
 ];
 
 export default function Assignments() {  
+  const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTab] = useState('all');
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null); // { mode: 'checkout' | 'checkin', assignment? }
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -37,6 +42,24 @@ export default function Assignments() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    if (searchParams.get('mode') === 'bulk') setBulkModalOpen(true);
+  }, [searchParams]);
+
+  const closeBulkModal = () => {
+    setBulkModalOpen(false);
+    if (searchParams.has('mode')) {
+      const next = new URLSearchParams(searchParams);
+      next.delete('mode');
+      setSearchParams(next, { replace: true });
+    }
+  };
+
+  const handleBulkSaved = () => {
+    closeBulkModal();
+    load();
+  };
+
   const handleSaved = () => {
     setModal(null);
     load();
@@ -51,12 +74,15 @@ export default function Assignments() {
           </h1>
           <p className="text-xs text-muted">Track which asset is out with whom, and when it is due back.</p>
         </div>
-        <button
-          onClick={() => setModal({ mode: 'checkout' })}
-          className="border border-amber-500/50 bg-amber-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-amber-400 hover:bg-amber-500/20"
-        >
-          + New Checkout
-        </button>
+        <div className="flex gap-2">
+          <button onClick={() => setBulkModalOpen(true)} className="btn-outline text-xs">Bulk checkout</button>
+          <button
+            onClick={() => setModal({ mode: 'checkout' })}
+            className="border border-amber-500/50 bg-amber-500/10 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-amber-400 hover:bg-amber-500/20"
+          >
+            + New Checkout
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
@@ -113,7 +139,7 @@ export default function Assignments() {
               </tr>
             ) : (
               rows.map((row) => (
-                <tr key={row._id} className="hover:bg-white/5">
+                <DetailTableRow key={row._id} record={row} title="Assignment details" className="hover:bg-white/5">
                   <td className="px-4 py-3 text-white">
                     <div className="font-medium">{row.asset?.name || '—'}</div>
                     <div className="text-xs text-muted">{row.asset?.assetTag}</div>
@@ -143,7 +169,7 @@ export default function Assignments() {
                       </span>
                     )}
                   </td>
-                </tr>
+                </DetailTableRow>
               ))
             )}
           </tbody>
@@ -158,6 +184,7 @@ export default function Assignments() {
           onSaved={handleSaved}
         />
       )}
+      {bulkModalOpen && <BulkCheckoutModal onClose={closeBulkModal} onSaved={handleBulkSaved} />}
     </div>
   );
 }
