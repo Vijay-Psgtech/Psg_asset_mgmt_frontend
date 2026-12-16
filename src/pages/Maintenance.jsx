@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import MaintenanceStatusBadge from '../components/MaintenanceStatusBadge.jsx';
 import MaintenanceModal from '../components/MaintenanceModal.jsx';
 
@@ -97,7 +98,7 @@ export default function Maintenance() {
                 className={`px-3 py-1.5 text-[11px] font-semibold uppercase tracking-widest stencil ${
                   tab === t.key
                     ? 'border border-amber-500/50 bg-amber-500/10 text-amber-400'
-                    : 'text-muted hover:text-slate-900'
+                    : 'text-muted hover:text-white'
                 }`}
               >
                 {t.label}
@@ -108,7 +109,7 @@ export default function Maintenance() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by title, assignee, vendor…"
-            className="w-64 border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white placeholder:text-slate-400 focus:border-amber-500/50 focus:outline-none"
+            className="w-64 border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white placeholder:text-white/30 focus:border-amber-500/50 focus:outline-none"
           />
         </div>
 
@@ -121,7 +122,7 @@ export default function Maintenance() {
               className="mt-1 w-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-amber-500/50 focus:outline-none"
             >
               {TYPE_OPTIONS.map((option) => (
-                <option key={option} value={option} className="text-slate-900 bg-white">
+                <option key={option} value={option} className="bg-slate-900 text-white">
                   {option === 'all' ? 'All types' : option}
                 </option>
               ))}
@@ -136,7 +137,7 @@ export default function Maintenance() {
               className="mt-1 w-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-amber-500/50 focus:outline-none"
             >
               {PRIORITY_OPTIONS.map((option) => (
-                <option key={option} value={option} className="text-slate-900 bg-white">
+                <option key={option} value={option} className="bg-slate-900 text-white">
                   {option === 'all' ? 'All priorities' : option}
                 </option>
               ))}
@@ -152,7 +153,7 @@ export default function Maintenance() {
                 setPriorityFilter('all');
                 setSearch('');
               }}
-              className="w-64 border border-white/10 bg-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted hover:text-slate-900 hover:border-slate-900"
+              className="w-full border border-white/10 bg-white/5 px-3 py-2 text-[10px] font-semibold uppercase tracking-widest text-muted hover:text-white"
             >
               Reset filters
             </button>
@@ -191,7 +192,7 @@ export default function Maintenance() {
               </tr>
             ) : (
               rows.map((row) => (
-                <tr key={row._id} className="hover:bg-white/5">
+                <DetailTableRow key={row._id} record={row} title="Maintenance details" className="hover:bg-white/5">
                   <td className="px-4 py-3 text-white">
                     <div className="font-medium">{row.asset?.name || '—'}</div>
                     <div className="text-xs text-muted">{row.asset?.assetTag}</div>
@@ -221,7 +222,7 @@ export default function Maintenance() {
                     <button onClick={() => clone(row)} className="ml-2 border border-white/10 px-3 py-1 text-[10px] text-muted hover:text-white">Clone</button>
                     <button onClick={() => remove(row)} className="ml-2 border border-red-500/30 px-3 py-1 text-[10px] text-red-400 hover:bg-red-500/10">Delete</button>
                   </td>
-                </tr>
+                </DetailTableRow>
               ))
             )}
           </tbody>

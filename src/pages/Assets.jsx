@@ -1,14 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import client from '../api/client.js';
-import { useAuth } from '../context/AuthContext.jsx';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import StatusChip from '../components/StatusChip.jsx';
 import { Spinner, ErrorBanner, EmptyState } from '../components/Common.jsx';
-
-const STATUSES = ['available', 'assigned', 'in_maintenance', 'retired', 'lost', 'byod', 'deleted'];
+import { ASSET_STATUSES, DEFAULT_ASSET_CATEGORIES, getAssetStatusLabel } from '../utils/assetSettings.js';
 
 export default function Assets() {
-  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, pages: 1, total: 0 });
@@ -17,7 +15,8 @@ export default function Assets() {
   const [status, setStatus] = useState(() => searchParams.get('status') || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [categories, setCategories] = useState([]);
+  const [settingsError, setSettingsError] = useState('');
+  const [settings, setSettings] = useState({ assetCategories: DEFAULT_ASSET_CATEGORIES, assetStatusLabels: [] });
 
   const fetchAssets = useCallback(
     (page = 1) => {
@@ -41,8 +40,17 @@ export default function Assets() {
   );
 
   const remove = async (asset) => {
-    if (!window.confirm(`Delete ${asset.name}? This cannot be undone.`)) return;
+    if (!window.confirm(`Move ${asset.name} to Deleted? You can restore it later.`)) return;
     try { await client.delete(`/assets/${asset._id}`); fetchAssets(pagination.page); } catch (err) { setError(err.response?.data?.message || 'Could not delete asset.'); }
+  };
+
+  const lifecycleAction = async (asset, action) => {
+    try {
+      await client.post(`/assets/${asset._id}/${action}`);
+      fetchAssets(pagination.page);
+    } catch (err) {
+      setError(err.response?.data?.message || `Could not ${action} asset.`);
+    }
   };
 
   const clone = async (asset) => {
@@ -51,7 +59,7 @@ export default function Assets() {
         name: `${asset.name} (copy)`, category: asset.category, brand: asset.brand,
         model: asset.model, purchaseCost: asset.purchaseCost, vendor: asset.vendor,
         warrantyExpiry: asset.warrantyExpiry, location: asset.location, notes: asset.notes,
-        ...(user?.role === 'superadmin' ? { institutionId: asset.institution?._id || asset.institution?.id || asset.institution } : {}),
+        customFields: asset.customFields || {},
       };
       await client.post('/assets', payload);
       fetchAssets(pagination.page);
@@ -63,9 +71,15 @@ export default function Assets() {
   }, [searchParams]);
 
   useEffect(() => {
-    client.get('/categories')
-      .then(({ data }) => setCategories((data.categories || []).filter((item) => item.active)))
-      .catch(() => setCategories([]));
+    client.get('/assets/configuration')
+      .then(({ data }) => {
+        const configuration = data.configuration || {};
+        setSettings({
+          assetCategories: configuration.assetCategories?.length ? configuration.assetCategories : DEFAULT_ASSET_CATEGORIES,
+          assetStatusLabels: configuration.assetStatusLabels || [],
+        });
+      })
+      .catch((err) => setSettingsError(err.response?.data?.message || 'Could not load asset settings.'));
   }, []);
 
   useEffect(() => {
@@ -92,19 +106,19 @@ export default function Assets() {
         />
         <select className="input max-w-[180px]" value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="">All Categories</option>
-          {categories.map((item) => (
-            <option key={item._id} value={item.name}>{item.name}</option>
+          {settings.assetCategories.map((c) => (
+            <option key={c} value={c}>{c}</option>
           ))}
         </select>
         <select className="input max-w-[180px]" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All Statuses</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{s.replace(/_/g, ' ')}</option>
+          {ASSET_STATUSES.map((s) => (
+            <option key={s} value={s}>{getAssetStatusLabel(s, settings.assetStatusLabels)}</option>
           ))}
         </select>
       </div>
 
-      <ErrorBanner message={error} />
+      <ErrorBanner message={[settingsError, error].filter(Boolean).join(' ')} />
 
       {loading ? (
         <Spinner label="LOADING ASSETS" />
@@ -131,7 +145,7 @@ export default function Assets() {
             </thead>
             <tbody>
               {items.map((a) => (
-                <tr key={a._id} className="border-b border-line last:border-0 hover:bg-panel2/60 transition-colors">
+                <DetailTableRow key={a._id} record={a} title="Asset details" className="border-b border-line last:border-0 hover:bg-panel2/60 transition-colors">
                   <td className="px-4 py-3">
                     <Link to={`/assets/${a._id}`} className="font-mono text-accent hover:underline">
                       {a.assetTag}
@@ -140,17 +154,26 @@ export default function Assets() {
                   <td className="px-4 py-3 text-zinc-100">{a.name}</td>
                   <td className="px-4 py-3 text-muted">{a.category}</td>
                   <td className="px-4 py-3 text-muted">{a.institution?.name || a.institution?.code || '—'}</td>
-                  <td className="px-4 py-3"><StatusChip status={a.status} /></td>
+                  <td className="px-4 py-3"><StatusChip status={a.status} label={getAssetStatusLabel(a.status, settings.assetStatusLabels)} /></td>
                   <td className="px-4 py-3 text-muted">{a.location || '—'}</td>
                   <td className="px-4 py-3 text-muted font-mono text-xs">{a.serialNumber || '—'}</td>
                   <td className="px-4 py-3 text-right">
                     <div className="flex justify-end gap-1">
                       <Link to={`/assets/${a._id}/edit`} className="btn-outline px-2 py-1 text-[10px]">Edit</Link>
-                      <button onClick={() => clone(a)} className="btn-outline px-2 py-1 text-[10px]">Clone</button>
-                      <button onClick={() => remove(a)} className="rounded border border-red-200 px-2 py-1 text-[10px] text-red-500 hover:bg-red-50">Delete</button>
+                      {a.status === 'deleted' ? (
+                        <button onClick={() => lifecycleAction(a, 'restore')} className="btn-outline px-2 py-1 text-[10px]">Restore</button>
+                      ) : a.status === 'archived' ? (
+                        <button onClick={() => lifecycleAction(a, 'unarchive')} className="btn-outline px-2 py-1 text-[10px]">Unarchive</button>
+                      ) : (
+                        <>
+                          <button onClick={() => clone(a)} className="btn-outline px-2 py-1 text-[10px]">Clone</button>
+                          <button onClick={() => lifecycleAction(a, 'archive')} className="btn-outline px-2 py-1 text-[10px]">Archive</button>
+                          <button onClick={() => remove(a)} className="rounded border border-red-200 px-2 py-1 text-[10px] text-red-500 hover:bg-red-50">Delete</button>
+                        </>
+                      )}
                     </div>
                   </td>
-                </tr>
+                </DetailTableRow>
               ))}
             </tbody>
           </table>

@@ -14,6 +14,8 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [authSource, setAuthSource] = useState('local');
+  const [ldapEnabled, setLdapEnabled] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [mode, setMode] = useState(resetToken ? 'reset' : 'login');
@@ -23,6 +25,12 @@ export default function Login() {
     setMode(resetToken ? 'reset' : 'login');
     setError('');
   }, [resetToken]);
+
+  useEffect(() => {
+    client.get('/auth/ldap-status')
+      .then(({ data }) => setLdapEnabled(Boolean(data.enabled)))
+      .catch(() => setLdapEnabled(false));
+  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -45,8 +53,14 @@ export default function Login() {
         setMode('login');
         setMessage(data.message);
       } else {
-        const user = await login(email, password);
-        navigate(location.state?.from || (user.role === 'asset_user' ? '/my-assets' : '/'), { replace: true });
+        const user = authSource === 'ldap'
+          ? await login(email, password, null, 'ldap')
+          : await login(email, password);
+        navigate(location.state?.from || (
+          user.role === 'service_technician' ? '/service-dashboard'
+            : user.role === 'asset_user' ? '/my-assets'
+              : '/'
+        ), { replace: true });
       }
     } catch (err) {
       setError(err.response?.data?.message || (
@@ -133,6 +147,16 @@ export default function Login() {
                   autoComplete="username"
                   autoFocus
                 />
+              </div>
+            )}
+
+            {mode === 'login' && ldapEnabled && (
+              <div className="field-group">
+                <label className="label" htmlFor="login-source">Sign-in method</label>
+                <select id="login-source" className="input" value={authSource} onChange={(event) => setAuthSource(event.target.value)}>
+                  <option value="local">Asset Manager account</option>
+                  <option value="ldap">LDAP / Active Directory</option>
+                </select>
               </div>
             )}
 

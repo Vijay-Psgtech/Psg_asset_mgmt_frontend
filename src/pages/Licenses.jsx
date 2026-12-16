@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import LicenseStatusBadge from '../components/LicenseStatusBadge.jsx';
 import LicenseModal from '../components/LicenseModal.jsx';
 import LicenseSeatsModal from '../components/LicenseSeatsModal.jsx';
@@ -59,6 +60,9 @@ export default function Licenses() {
         name: `${row.name} (copy)`, licenseKey: row.licenseKey, vendor: row.vendor,
         category: row.category, seats: row.seats, purchaseDate: row.purchaseDate,
         expirationDate: row.expirationDate, cost: row.cost, notes: row.notes,
+        productEdition: row.productEdition, licenseType: row.licenseType,
+        purchaseOrder: row.purchaseOrder, renewalTerm: row.renewalTerm,
+        supportContact: row.supportContact, currency: row.currency, vendorId: row.vendorId,
       });
       load();
     } catch (err) { setError(err.response?.data?.message || 'Could not clone license.'); }
@@ -133,7 +137,7 @@ export default function Licenses() {
               </tr>
             ) : (
               rows.map((row) => (
-                <tr key={row._id} className="hover:bg-white/5">
+                <DetailTableRow key={row._id} record={row} title="License details" className="hover:bg-white/5">
                   <td className="px-4 py-3 text-white">
                     <div className="font-medium">{row.name}</div>
                     <div className="text-xs text-muted">{row.category || '—'}</div>
@@ -175,7 +179,7 @@ export default function Licenses() {
                       <button onClick={() => remove(row)} className="border border-red-500/30 px-3 py-1 text-[10px] text-red-400 hover:bg-red-500/10">Delete</button>
                     </div>
                   </td>
-                </tr>
+                </DetailTableRow>
               ))
             )}
           </tbody>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -8,6 +9,7 @@ const filterOptions = [
   { value: 'all', label: 'List All' },
   { value: 'superadmin', label: 'Superusers' },
   { value: 'admin', label: 'Admin Users' },
+  { value: 'service_technician', label: 'Service Technicians' },
   { value: 'asset_user', label: 'Asset Users' },
   { value: 'deleted', label: 'Deleted Users' },
   { value: 'active', label: 'Login Enabled' },
@@ -17,12 +19,14 @@ const filterOptions = [
 function getRoleLabel(role) {
   if (role === 'superadmin') return 'Superadmin';
   if (role === 'admin') return 'Admin';
+  if (role === 'service_technician') return 'Service Technician';
   return 'Asset User';
 }
 
 function getRolePill(role) {
   if (role === 'superadmin') return 'bg-violet-100 text-violet-700';
   if (role === 'admin') return 'bg-sky-100 text-sky-700';
+  if (role === 'service_technician') return 'bg-amber-100 text-amber-700';
   return 'bg-emerald-100 text-emerald-700';
 }
 
@@ -322,7 +326,7 @@ export default function Users() {
                   const canManageAccount = currentUser?.role === 'superadmin'
                     || (currentUser?.role === 'admin' && user.role === 'asset_user');
                   return (
-                    <tr key={userId} className="border-b border-slate-200 bg-white hover:bg-slate-50">
+                    <DetailTableRow key={userId} record={user} title="User details" className="border-b border-slate-200 bg-white hover:bg-slate-50">
                       <td className="border-b border-slate-200 px-3 py-3 align-middle text-slate-700">{username}</td>
                       <td className="border-b border-slate-200 px-3 py-3 align-middle text-slate-700">{user.name || '—'}</td>
                       <td className="border-b border-slate-200 px-3 py-3 align-middle text-slate-700">{user.title || '—'}</td>
@@ -358,7 +362,7 @@ export default function Users() {
                           ) : <span className="text-xs text-slate-400">—</span>}
                         </div>
                       </td>
-                    </tr>
+                    </DetailTableRow>
                   );
                 })
               )}
@@ -387,6 +391,7 @@ export default function Users() {
                 Role
                 <select className="input" value={createForm.role} onChange={(event) => setCreateForm((form) => ({ ...form, role: event.target.value }))}>
                   <option value="asset_user">Asset User</option>
+                  <option value="service_technician">Service Technician</option>
                   <option value="admin">Admin</option>
                   <option value="superadmin">Superadmin</option>
                 </select>

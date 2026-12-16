@@ -3,9 +3,10 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import client from '../api/client.js';
 import StatusChip from '../components/StatusChip.jsx';
 import { Spinner, ErrorBanner } from '../components/Common.jsx';
+import { getAssetStatusLabel } from '../utils/assetSettings.js';
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
-const currency = (n) => (n || n === 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'INR' }).format(n) : '—');
+const currency = (n) => (n || n === 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n) : '—');
 
 function AssignModal({ assetId, onClose, onDone }) {
   const [form, setForm] = useState({ name: '', email: '', department: '', conditionOnAssign: '' });
@@ -70,6 +71,7 @@ export default function AssetDetail() {
   const [loading, setLoading] = useState(true);
   const [showAssign, setShowAssign] = useState(false);
   const [actionError, setActionError] = useState('');
+  const [settings, setSettings] = useState({ assetStatusLabels: [], assetCustomFields: [] });
 
   const load = useCallback(() => {
     setLoading(true);
@@ -81,6 +83,11 @@ export default function AssetDetail() {
   }, [id]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    client.get('/assets/configuration')
+      .then(({ data }) => setSettings(data.configuration || { assetStatusLabels: [], assetCustomFields: [] }))
+      .catch((err) => setActionError(err.response?.data?.message || 'Could not load asset settings.'));
+  }, []);
 
   const handleReturn = async () => {
     const activeAssignmentId = data?.asset?.currentAssignment?._id;
@@ -116,7 +123,7 @@ export default function AssetDetail() {
         <div>
           <div className="flex items-center gap-3 mb-1">
             <span className="font-mono text-accent text-sm">{asset.assetTag}</span>
-            <StatusChip status={asset.status} />
+            <StatusChip status={asset.status} label={getAssetStatusLabel(asset.status, settings.assetStatusLabels)} />
           </div>
           <h1 className="stencil text-2xl font-bold text-zinc-50">{asset.name}</h1>
         </div>
@@ -141,20 +148,12 @@ export default function AssetDetail() {
               <div><dt className="text-muted text-xs mb-0.5">Purchase Cost</dt><dd className="text-zinc-100">{currency(asset.purchaseCost)}</dd></div>
               <div><dt className="text-muted text-xs mb-0.5">Purchase Date</dt><dd className="text-zinc-100">{fmtDate(asset.purchaseDate)}</dd></div>
               <div><dt className="text-muted text-xs mb-0.5">Warranty Expiry</dt><dd className="text-zinc-100">{fmtDate(asset.warrantyExpiry)}</dd></div>
+              {settings.assetCustomFields.map((field) => {
+                const value = asset.customFields?.[field.key];
+                if (value === undefined || value === null || value === '') return null;
+                return <div key={field.key}><dt className="text-muted text-xs mb-0.5">{field.label}</dt><dd className="text-zinc-100">{String(value)}</dd></div>;
+              })}
             </dl>
-            {asset.customFields?.length > 0 && (
-              <div className="mt-5 border-t border-line pt-4">
-                <div className="mb-3 text-[11px] font-mono uppercase tracking-wider text-muted">Additional details</div>
-                <dl className="grid grid-cols-1 gap-x-4 gap-y-4 text-sm sm:grid-cols-2">
-                  {asset.customFields.map((field) => (
-                    <div key={field.key}>
-                      <dt className="mb-0.5 text-xs text-muted">{field.label}</dt>
-                      <dd className="whitespace-pre-wrap text-zinc-100">{typeof field.value === 'boolean' ? (field.value ? 'Yes' : 'No') : field.value || '—'}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </div>
-            )}
             {asset.notes && (
               <div className="mt-4 pt-4 border-t border-line">
                 <div className="text-muted text-xs mb-1">Notes</div>

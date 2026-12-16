@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import { EmptyState, ErrorBanner, Spinner } from '../components/Common.jsx';
 
 const STATUS_OPTIONS = ['all', 'active', 'inactive', 'archived'];
@@ -153,7 +154,7 @@ export default function Institutions() {
               </thead>
               <tbody>
                 {items.map((institution) => (
-                  <tr key={institution.id || institution._id}>
+                  <DetailTableRow key={institution.id || institution._id} record={institution} title="Institution details">
                     <td className="font-semibold text-ink">{institution.name}</td>
                     <td>{institution.code}</td>
                     <td>
@@ -165,7 +166,7 @@ export default function Institutions() {
                     <td>
                       <button type="button" onClick={() => startEdit(institution)} className="text-xs text-blue-600 hover:underline">Edit</button>
                     </td>
-                  </tr>
+                  </DetailTableRow>
                 ))}
               </tbody>
             </table>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import api from '../api/client.js';
+import DetailTableRow from '../components/DetailTableRow.jsx';
 import StatusChip from '../components/StatusChip.jsx';
 import { EmptyState, ErrorBanner, Spinner } from '../components/Common.jsx';
 
@@ -79,14 +80,14 @@ export default function RequestableItems() {
               <thead><tr><th>Asset</th><th>Model</th><th>Serial</th><th>Location</th><th>Status</th><th className="text-right">Action</th></tr></thead>
               <tbody>{items.map((asset) => {
                 const requested = pendingAssetIds.has(asset._id);
-                return <tr key={asset._id}>
+                return <DetailTableRow key={asset._id} record={asset} title="Asset details">
                   <td><Link to={`/assets/${asset._id}`} className="font-semibold text-accent hover:underline">{asset.assetTag}</Link><div className="mt-1 text-xs text-muted">{asset.name}</div></td>
                   <td>{asset.model || asset.brand || '—'}</td>
                   <td className="font-mono text-xs">{asset.serialNumber || '—'}</td>
                   <td>{asset.location || '—'}</td>
                   <td><StatusChip status={asset.status} /></td>
                   <td className="text-right"><button type="button" disabled={requested || requesting === asset._id} onClick={() => requestAsset(asset._id)} className="btn-primary px-3 py-1.5 text-xs disabled:cursor-not-allowed">{requesting === asset._id ? 'Requesting...' : requested ? 'Requested' : 'Request'}</button></td>
-                </tr>;
+                </DetailTableRow>;
               })}</tbody>
             </table>
           </div>

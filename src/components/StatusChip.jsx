@@ -12,7 +12,7 @@ const STATUS_STYLES = {
   cancelled: 'text-muted border-line bg-panel2',
 };
 
-export default function StatusChip({ status }) {
+export default function StatusChip({ status, label }) {
   const style = STATUS_STYLES[status] || 'text-muted border-line bg-panel2';
-  return <span className={`status-chip ${style}`}>{String(status).replace(/_/g, ' ')}</span>;
+  return <span className={`status-chip ${style}`}>{label || String(status).replace(/_/g, ' ')}</span>;
 }
