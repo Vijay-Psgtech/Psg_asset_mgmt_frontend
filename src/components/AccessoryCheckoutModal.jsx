@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import api from '../api/client.js';
+import { createPortal } from 'react-dom';
 
 export default function AccessoryCheckoutModal({ accessory, onClose, onChanged }) {
   const [name, setName] = useState('');
@@ -58,7 +59,7 @@ export default function AccessoryCheckoutModal({ accessory, onClose, onChanged }
     }
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
       <div
         role="dialog"
@@ -156,6 +157,7 @@ export default function AccessoryCheckoutModal({ accessory, onClose, onChanged }
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
