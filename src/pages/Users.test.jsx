@@ -21,7 +21,7 @@ it('renders user roles and limits account actions by the current role', async ()
   expect(screen.getByText('Sam Technician')).toBeInTheDocument();
   expect(screen.getByText('Asset User')).toBeInTheDocument();
   expect(screen.getByText('Service Technician')).toBeInTheDocument();
-  expect(screen.getByTitle('Enable login')).toBeInTheDocument();
+  expect(screen.getByTitle('Enable account')).toBeInTheDocument();
   expect(screen.getAllByTitle('Delete user')).toHaveLength(1);
 });
 

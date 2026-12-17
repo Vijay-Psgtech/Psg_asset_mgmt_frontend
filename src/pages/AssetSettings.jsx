@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../api/client.js';
 import { ErrorBanner, Spinner } from '../components/Common.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
 import { ASSET_STATUSES, DEFAULT_ASSET_CATEGORIES, getAssetStatusLabel } from '../utils/assetSettings.js';
 
 const EMPTY_FIELD = { key: '', label: '', type: 'text', required: false, options: '' };
+const DEFAULT_MAINTENANCE_TYPES = ['Repair', 'Scheduled Service', 'Inspection', 'Upgrade', 'Other'];
 
 export default function AssetSettings() {
+  const { user } = useAuth();
+  const institutionId = String(user?.institution?._id || user?.institution || '');
   const [categories, setCategories] = useState(DEFAULT_ASSET_CATEGORIES);
   const [models, setModels] = useState([]);
+  const [maintenanceTypes, setMaintenanceTypes] = useState(DEFAULT_MAINTENANCE_TYPES);
+  const [maintenanceTypeInput, setMaintenanceTypeInput] = useState('');
   const [statusLabels, setStatusLabels] = useState([]);
   const [customFields, setCustomFields] = useState([]);
   const [categoryCounts, setCategoryCounts] = useState({});
@@ -23,6 +30,10 @@ export default function AssetSettings() {
   const [message, setMessage] = useState('');
 
   useEffect(() => {
+    if (!institutionId) {
+      setLoading(false);
+      return undefined;
+    }
     let active = true;
     Promise.allSettled([api.get('/setup'), api.get('/dashboard/summary')])
       .then(([configurationResult, summaryResult]) => {
@@ -35,6 +46,7 @@ export default function AssetSettings() {
         setConfigurationLoaded(true);
         setCategories(configuration.assetCategories?.length ? configuration.assetCategories : DEFAULT_ASSET_CATEGORIES);
         setModels(configuration.assetModels || []);
+        setMaintenanceTypes(configuration.maintenanceTypes?.length ? configuration.maintenanceTypes : DEFAULT_MAINTENANCE_TYPES);
         setStatusLabels(configuration.assetStatusLabels || []);
         setCustomFields(configuration.assetCustomFields || []);
         if (summaryResult.status === 'fulfilled') {
@@ -48,9 +60,13 @@ export default function AssetSettings() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, []);
+  }, [institutionId]);
 
   const save = async (updates) => {
+    if (!institutionId) {
+      setError('Select an institution before managing asset settings.');
+      return;
+    }
     setSaving(true);
     setError('');
     setMessage('');
@@ -59,6 +75,7 @@ export default function AssetSettings() {
       const configuration = data.configuration || {};
       if (updates.assetCategories) setCategories(configuration.assetCategories || updates.assetCategories);
       if (updates.assetModels) setModels(configuration.assetModels || updates.assetModels);
+      if (updates.maintenanceTypes) setMaintenanceTypes(configuration.maintenanceTypes || updates.maintenanceTypes);
       if (updates.assetStatusLabels) setStatusLabels(configuration.assetStatusLabels || updates.assetStatusLabels);
       if (updates.assetCustomFields) setCustomFields(configuration.assetCustomFields || updates.assetCustomFields);
       setMessage('Asset settings saved.');
@@ -68,6 +85,8 @@ export default function AssetSettings() {
       setSaving(false);
     }
   };
+
+  if (!loading && !institutionId) return <div className="space-y-4"><h1 className="text-3xl font-semibold text-ink">Asset settings</h1><p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Select an institution to manage asset configuration.</p></div>;
 
   const addCategory = () => {
     const value = categoryInput.trim();
@@ -83,10 +102,24 @@ export default function AssetSettings() {
     setModelInput('');
   };
 
+  const addMaintenanceType = () => {
+    const value = maintenanceTypeInput.trim();
+    if (!value || maintenanceTypes.some((item) => item.toLowerCase() === value.toLowerCase())) return;
+    setMaintenanceTypes((current) => [...current, value]);
+    setMaintenanceTypeInput('');
+  };
+
   const updateStatusLabel = (status, label) => {
     setStatusLabels((current) => {
-      const withoutCurrent = current.filter((item) => item.status !== status);
-      return label.trim() ? [...withoutCurrent, { status, label }] : withoutCurrent;
+      const existing = current.find((item) => item.status === status) || { status, category: status === 'available' ? 'deployable' : status === 'pending_deployment' ? 'pending' : ['archived', 'deleted', 'disposed'].includes(status) ? 'archived' : 'undeployable', color: '#64748b' };
+      return [...current.filter((item) => item.status !== status), { ...existing, label: label.trim() || status.replace(/_/g, ' ') }];
+    });
+  };
+
+  const updateStatusProperty = (status, property, value) => {
+    setStatusLabels((current) => {
+      const existing = current.find((item) => item.status === status) || { status, label: getAssetStatusLabel(status), category: status === 'available' ? 'deployable' : status === 'pending_deployment' ? 'pending' : ['archived', 'deleted', 'disposed'].includes(status) ? 'archived' : 'undeployable', color: '#64748b' };
+      return [...current.filter((item) => item.status !== status), { ...existing, [property]: value }];
     });
   };
 
@@ -118,7 +151,8 @@ export default function AssetSettings() {
       <header>
         <div className="dashboard-eyebrow">Settings / asset configuration</div>
         <h1 className="mt-2 text-3xl font-semibold text-ink">Asset settings</h1>
-        <p className="mt-1 text-sm text-muted">Configure institution-specific categories, model suggestions, lifecycle labels, and custom asset fields.</p>
+        <p className="mt-1 text-sm text-muted">Configure institution-specific inventory categories shared by assets and accessories, plus model suggestions, lifecycle labels, and custom asset fields.</p>
+        <Link to="/locations" className="btn-outline mt-3 inline-flex text-xs">Manage locations</Link>
       </header>
       <ErrorBanner message={error} />
       {message && <div role="status" className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{message}</div>}
@@ -126,7 +160,7 @@ export default function AssetSettings() {
 
       <section className="dashboard-panel overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-          <div><h2 className="text-base font-semibold text-ink">Categories</h2><p className="mt-1 text-xs text-muted">Inventory counts update from the current institution’s assets.</p></div>
+          <div><h2 className="text-base font-semibold text-ink">Inventory categories</h2><p className="mt-1 text-xs text-muted">Shared by assets and accessories. Categories in use by either item type cannot be removed.</p></div>
           <div className="flex gap-2">
             <input aria-label="New category" className="input max-w-56" value={categoryInput} onChange={(event) => setCategoryInput(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && (event.preventDefault(), addCategory())} placeholder="New category" />
             <button type="button" aria-label="Add category" className="btn-outline text-xs" onClick={addCategory}>Add</button>
@@ -135,13 +169,22 @@ export default function AssetSettings() {
         </div>
         <div className="overflow-x-auto">
           <table className="data-table w-full min-w-[560px] text-left">
-            <thead><tr><th>Name</th><th>Type</th><th className="text-right">Qty</th><th className="text-right">Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Used by</th><th className="text-right">Assets</th><th className="text-right">Actions</th></tr></thead>
             <tbody>{categories.map((category, index) => <tr key={index}>
-              <td><input aria-label={`Category ${category}`} className="input max-w-xs" value={category} onChange={(event) => setCategories((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} /></td><td className="text-muted">Asset</td><td className="text-right text-muted">{countsAvailable ? categoryCounts[category] || 0 : '—'}</td>
+              <td><input aria-label={`Category ${category}`} className="input max-w-xs" value={category} onChange={(event) => setCategories((current) => current.map((item, itemIndex) => itemIndex === index ? event.target.value : item))} /></td><td className="text-muted">Assets &amp; accessories</td><td className="text-right text-muted">{countsAvailable ? categoryCounts[category] || 0 : '—'}</td>
               <td className="text-right"><button type="button" className="text-xs text-red-600 disabled:cursor-not-allowed disabled:opacity-40" aria-label={`Remove ${category}`} disabled={categories.length === 1} onClick={() => setCategories((current) => current.filter((item) => item !== category))}>Remove</button></td>
             </tr>)}</tbody>
           </table>
         </div>
+      </section>
+
+      <section className="dashboard-panel overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+          <div><h2 className="text-base font-semibold text-ink">Maintenance types</h2><p className="mt-1 text-xs text-muted">Types used by maintenance forms. A type in existing records cannot be removed until those records are changed.</p></div>
+          <button type="button" className="btn-primary text-xs" disabled={saving} onClick={() => save({ maintenanceTypes })}>Save types</button>
+        </div>
+        <div className="flex flex-wrap gap-2 border-b border-line p-5"><input aria-label="New maintenance type" className="input max-w-64" value={maintenanceTypeInput} onChange={(event) => setMaintenanceTypeInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addMaintenanceType(); } }} /><button type="button" className="btn-outline text-xs" onClick={addMaintenanceType}>Add type</button></div>
+        <div className="flex flex-wrap gap-2 p-5">{maintenanceTypes.map((type) => <span key={type} className="inline-flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 text-xs text-ink">{type}<button type="button" aria-label={`Remove maintenance type ${type}`} className="text-red-600" disabled={maintenanceTypes.length <= 1} onClick={() => setMaintenanceTypes((current) => current.filter((item) => item !== type))}>×</button></span>)}</div>
       </section>
 
       <section className="dashboard-panel overflow-hidden">
@@ -165,7 +208,14 @@ export default function AssetSettings() {
           <button type="button" className="btn-primary text-xs" disabled={saving} onClick={() => save({ assetStatusLabels: statusLabels })}>Save labels</button>
         </div>
         <div className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-3">
-          {ASSET_STATUSES.map((status) => <label className="label" key={status}>{getAssetStatusLabel(status)}<input className="input mt-2" aria-label={`${status} label`} value={statusLabels.find((item) => item.status === status)?.label || ''} placeholder={status.replace(/_/g, ' ')} onChange={(event) => updateStatusLabel(status, event.target.value)} /></label>)}
+          {ASSET_STATUSES.map((status) => {
+            const configured = statusLabels.find((item) => item.status === status) || {};
+            return <div className="space-y-2 rounded-lg border border-line p-3" key={status}>
+              <label className="label">{status.replace(/_/g, ' ')} label<input className="input mt-2" aria-label={`${status} label`} value={configured.label || ''} placeholder={status.replace(/_/g, ' ')} onChange={(event) => updateStatusLabel(status, event.target.value)} /></label>
+              <label className="label block">Status type<select className="input mt-1" aria-label={`${status} type`} value={configured.category || (status === 'available' ? 'deployable' : status === 'pending_deployment' ? 'pending' : ['archived', 'deleted', 'disposed'].includes(status) ? 'archived' : 'undeployable')} onChange={(event) => updateStatusProperty(status, 'category', event.target.value)}>{['deployable', 'undeployable', 'archived', 'pending'].map((category) => <option key={category} value={category}>{category}</option>)}</select></label>
+              <label className="label flex items-center gap-2">Color<input className="h-8 w-12" type="color" aria-label={`${status} color`} value={configured.color || '#64748b'} onChange={(event) => updateStatusProperty(status, 'color', event.target.value)} /></label>
+            </div>;
+          })}
         </div>
       </section>
 

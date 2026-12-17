@@ -5,6 +5,7 @@ import api from '../api/client.js';
 import BrandMark from '../components/BrandMark.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
 import { ErrorBanner } from '../components/Common.jsx';
+import { useTranslate } from '../context/LocaleContext.jsx';
 
 const MENU = [
   { key: 'dashboard', label: 'Dashboard', icon: '⌂', to: '/', end: true },
@@ -22,7 +23,7 @@ const MENU = [
       { key: 'add-asset', label: 'Add Asset', to: '/assets/new' },
       { key: 'deployed-assets', label: 'Deployed Assets', to: '/assets?status=assigned' },
       { key: 'ready-assets', label: 'Ready to Deploy', to: '/assets?status=available' },
-      { key: 'pending-assets', label: 'Pending', to: '/assets?status=in_maintenance' },
+      { key: 'pending-assets', label: 'Pending deployment', to: '/assets?status=pending_deployment' },
       { key: 'undeployable-assets', label: 'Un-deployable', to: '/assets?status=lost' },
       { key: 'byod-assets', label: 'BYOD', to: '/assets?status=byod' },
       { key: 'archived-assets', label: 'Archived', to: '/assets?status=archived' },
@@ -89,7 +90,7 @@ const MENU = [
   { key: 'audit-log', label: 'Audit Log', icon: '≣', to: '/audit-log' },
   { key: 'login-attempts', label: 'Login attempts', icon: '⊙', to: '/login-attempts' },
   { key: 'admin-tools', label: 'Backup and data tools', icon: '▣', to: '/admin-tools' },
-  { key: 'api-tokens', label: 'API tokens', icon: '⌘', to: '/api-tokens' },
+  { key: 'api-tokens', label: 'API tokens', icon: '⌘', to: '/integrations/api-tokens' },
   { key: 'my-assets', label: 'My Asset Dashboard', icon: '▣', to: '/my-assets' },
   { key: 'requestable-items', label: 'Requestable Items', icon: '＋', to: '/requestable-items' },
   { key: 'import', label: 'Import', icon: '↥', to: '/import' },
@@ -165,6 +166,7 @@ const getMenuAccessSet = (user) => {
 
 export const hasMenuAccess = (user, accessKey) => {
   if (!user) return false;
+  if (accessKey === 'setup-config') return ['admin', 'superadmin'].includes(user.role);
   if (accessKey === 'service-dashboard') return user.role === 'service_technician';
   if (accessKey === 'dashboard' && ['admin', 'superadmin'].includes(user.role)) return true;
   if (accessKey === 'api-tokens') return true;
@@ -181,6 +183,7 @@ const getVisibleMenu = (user, enabledModules) => {
   const allowed = isSuperadmin
     ? new Set(MENU.flatMap((item) => item.children ? [item.key, ...item.children.map((child) => child.key)] : [item.key]))
     : getMenuAccessSet(user);
+  if (!['admin', 'superadmin'].includes(user.role)) allowed.delete('setup-config');
   if (['admin', 'superadmin'].includes(user.role)) allowed.add('dashboard');
   if (user.role === 'admin') {
     allowed.add('module-settings');
@@ -194,7 +197,7 @@ const getVisibleMenu = (user, enabledModules) => {
   };
   return MENU.filter((item) => {
     if (item.key === 'service-dashboard' && user.role !== 'service_technician') return false;
-    if (item.key !== 'dashboard' && item.key !== 'module-settings' && item.key !== 'service-dashboard' && enabledModules && (!enabledModules.has(moduleForAccessKey(item.key)) || item.requires?.some((key) => !enabledModules.has(key)))) return false;
+    if (!['dashboard', 'module-settings', 'service-dashboard', 'api-tokens'].includes(item.key) && enabledModules && (!enabledModules.has(moduleForAccessKey(item.key)) || item.requires?.some((key) => !enabledModules.has(key)))) return false;
     if (isSuperadmin) return true;
     if (item.children) {
       const children = item.children.filter((child) => allowed.has(child.key) && isChildModuleEnabled(item.key, child.key));
@@ -218,24 +221,26 @@ const CREATE_ITEMS = [
 ];
 
 function MenuItem({ item, open, onToggle }) {
+  const t = useTranslate();
   const location = useLocation();
   const active = item.to === location.pathname || item.children?.some((child) => location.pathname.startsWith(child.to));
   if (!item.children) {
-    return <NavLink to={item.to} end={item.end} className={({ isActive }) => `group mx-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${isActive ? 'bg-[#eaf2ff] text-[#0f2d52] shadow-[inset_0_0_0_1px_rgba(18,77,154,0.08)]' : 'text-[#4b5d71] hover:bg-[#f2f5f8] hover:text-[#0f172a]'}`}><span className="w-5 text-center text-base text-[#5b88c7]">{item.icon}</span>{item.label}</NavLink>;
+    return <NavLink to={item.to} end={item.end} className={({ isActive }) => `group mx-2 flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-medium transition ${isActive ? 'bg-[#eaf2ff] text-[#0f2d52] shadow-[inset_0_0_0_1px_rgba(18,77,154,0.08)]' : 'text-[#4b5d71] hover:bg-[#f2f5f8] hover:text-[#0f172a]'}`}><span className="w-5 text-center text-base text-[#5b88c7]">{item.icon}</span>{t(item.label)}</NavLink>;
   }
   return <div>
     <button type="button" onClick={onToggle} className={`mx-2 flex w-[calc(100%-1rem)] items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-medium transition ${active ? 'bg-[#eaf2ff] text-[#0f2d52]' : 'text-[#4b5d71] hover:bg-[#f2f5f8] hover:text-[#0f172a]'}`}>
-      <span className="w-5 text-center text-base text-[#5b88c7]">{item.icon}</span><span className="flex-1">{item.label}</span><span className={`text-xs text-[#74859a] transition-transform ${open ? 'rotate-180' : ''}`}>⌄</span>
+      <span className="w-5 text-center text-base text-[#5b88c7]">{item.icon}</span><span className="flex-1">{t(item.label)}</span><span className={`text-xs text-[#74859a] transition-transform ${open ? 'rotate-180' : ''}`}>⌄</span>
     </button>
-    {open && <div className="mx-2 mt-1 space-y-1 rounded-lg border border-[#e5edf5] bg-[#f8fafc] px-2 py-2">{item.children.map((child) => <NavLink key={`${item.key}-${child.key}`} to={child.to} className={({ isActive }) => `block rounded-md px-2.5 py-2 text-xs transition ${isActive ? 'bg-white font-semibold text-[#0f2d52] shadow-[inset_0_0_0_1px_rgba(18,77,154,0.06)]' : 'text-[#5b6f82] hover:bg-white hover:text-[#0f172a]'}`}>{child.label}</NavLink>)}</div>}
+    {open && <div className="mx-2 mt-1 space-y-1 rounded-lg border border-[#e5edf5] bg-[#f8fafc] px-2 py-2">{item.children.map((child) => <NavLink key={`${item.key}-${child.key}`} to={child.to} className={({ isActive }) => `block rounded-md px-2.5 py-2 text-xs transition ${isActive ? 'bg-white font-semibold text-[#0f2d52] shadow-[inset_0_0_0_1px_rgba(18,77,154,0.06)]' : 'text-[#5b6f82] hover:bg-white hover:text-[#0f172a]'}`}>{t(child.label)}</NavLink>)}</div>}
   </div>;
 }
 
 export default function AppLayout() {
   const { user, institutions, switchInstitution, logout } = useAuth();
+  const t = useTranslate();
   const location = useLocation();
   const navigate = useNavigate();
-  const [openGroups, setOpenGroups] = useState(() => Object.fromEntries(MENU.filter((item) => item.children).map((item) => [item.label, false])));
+  const [openGroups, setOpenGroups] = useState(() => Object.fromEntries(MENU.filter((item) => item.children).map((item) => [item.label, true])));
   const [institutionMenuOpen, setInstitutionMenuOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -253,8 +258,8 @@ export default function AppLayout() {
   const currentLabel = useMemo(() => {
     const entries = menu.flatMap((item) => item.children ? item.children : [item]);
     const match = entries.find((item) => item.to === location.pathname) || entries.filter((item) => item.to && item.to !== '/').find((item) => location.pathname.startsWith(`${item.to}/`));
-    return match?.label || 'Dashboard';
-  }, [location.pathname, menu]);
+    return t(match?.label || 'Dashboard');
+  }, [location.pathname, menu, t]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = darkMode ? 'midnight' : 'royal';
@@ -380,7 +385,7 @@ export default function AppLayout() {
       <div className="flex h-16 items-center gap-3 border-b border-[#e5edf5] px-4">
         <BrandMark compact organizationName={organizationName} />
       </div>
-      <nav className="flex-1 py-3">{menu.map((item) => <MenuItem key={item.label} item={item} open={openGroups[item.label]} onToggle={() => setOpenGroups((prev) => ({ ...prev, [item.label]: !prev[item.label] }))} />)}</nav>
+      <nav className="flex-1 py-3">{menu.map((item) => <MenuItem key={item.key} item={item} open={openGroups[item.label]} onToggle={() => setOpenGroups((prev) => ({ ...prev, [item.label]: !prev[item.label] }))} />)}</nav>
       <div className="border-t border-[#e5edf5] p-3"><Link to="/profile" className="flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-[#edf3f9]"><ProfileAvatar user={user} size="sm" className="ring-0" /><div className="min-w-0"><div className="truncate text-sm font-semibold text-[#1d2a38]">{user?.name}</div><div className="truncate text-xs text-[#6a7b8c]">{user?.role}</div></div></Link><button onClick={logout} className="mt-3 w-full rounded-lg border border-[#d5dfeb] bg-white px-3 py-1.5 text-xs font-medium text-[#4b5d71] transition hover:border-[#b9cfe8] hover:text-[#0f172a]">Sign out</button></div>
     </aside>
     <div className="ml-0 flex min-h-screen min-w-0 flex-1 flex-col lg:ml-60">
@@ -441,3 +446,5 @@ export default function AppLayout() {
     {paletteOpen && <div className="fixed inset-0 z-40 bg-[#10212a]/50 p-4 pt-[12vh]" onMouseDown={() => setPaletteOpen(false)}><div className="app-palette mx-auto max-w-xl overflow-hidden rounded-xl bg-white shadow-2xl" onMouseDown={(event) => event.stopPropagation()}><div className="border-b border-slate-200 px-4 py-3"><input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search assets or type a command..." className="w-full text-sm text-[#172033] outline-none" /></div><div className="max-h-80 overflow-y-auto p-2">{search && assetResults.map((asset) => <button type="button" onClick={() => go(`/assets/${asset._id}`)} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-blue-50" key={asset._id}><span className="text-accent">▦</span><span><b className="block text-sm text-[#172033]">{asset.name}</b><small className="text-xs text-slate-500">{asset.assetTag} · {asset.status}</small></span></button>)}{!search && commands.map(([label, path, icon]) => <button type="button" onClick={() => go(path)} className="flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left hover:bg-blue-50" key={path}><span className="grid h-7 w-7 place-items-center rounded bg-blue-50 text-accent">{icon}</span><span className="text-sm text-[#172033]">{label}</span><span className="ml-auto text-xs text-slate-400">↵</span></button>)}{search && !assetResults.length && <div className="p-5 text-center text-sm text-slate-500">No results found.</div>}</div><div className="border-t border-slate-200 px-4 py-2 text-[10px] text-slate-400">ESC to close · CTRL K to open</div></div></div>}
   </div>;
 }
+
+

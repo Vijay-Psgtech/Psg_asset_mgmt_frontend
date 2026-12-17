@@ -4,7 +4,7 @@ import client from '../api/client.js';
 import DetailTableRow from '../components/DetailTableRow.jsx';
 import StatusChip from '../components/StatusChip.jsx';
 import { Spinner, ErrorBanner, EmptyState } from '../components/Common.jsx';
-import { ASSET_STATUSES, DEFAULT_ASSET_CATEGORIES, getAssetStatusLabel } from '../utils/assetSettings.js';
+import { ASSET_STATUSES, DEFAULT_ASSET_CATEGORIES, getAssetStatusColor, getAssetStatusLabel } from '../utils/assetSettings.js';
 
 export default function Assets() {
   const [searchParams] = useSearchParams();
@@ -154,7 +154,7 @@ export default function Assets() {
                   <td className="px-4 py-3 text-zinc-100">{a.name}</td>
                   <td className="px-4 py-3 text-muted">{a.category}</td>
                   <td className="px-4 py-3 text-muted">{a.institution?.name || a.institution?.code || '—'}</td>
-                  <td className="px-4 py-3"><StatusChip status={a.status} label={getAssetStatusLabel(a.status, settings.assetStatusLabels)} /></td>
+                  <td className="px-4 py-3"><StatusChip status={a.status} label={getAssetStatusLabel(a.status, settings.assetStatusLabels)} color={getAssetStatusColor(a.status, settings.assetStatusLabels)} /></td>
                   <td className="px-4 py-3 text-muted">{a.location || '—'}</td>
                   <td className="px-4 py-3 text-muted font-mono text-xs">{a.serialNumber || '—'}</td>
                   <td className="px-4 py-3 text-right">

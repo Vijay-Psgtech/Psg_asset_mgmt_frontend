@@ -21,6 +21,7 @@ export default function Assignments() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null); // { mode: 'checkout' | 'checkin', assignment? }
+  const [checkingInId, setCheckingInId] = useState('');
   const [bulkModalOpen, setBulkModalOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -63,6 +64,19 @@ export default function Assignments() {
   const handleSaved = () => {
     setModal(null);
     load();
+  };
+
+  const checkIn = async (assignment) => {
+    setCheckingInId(assignment._id);
+    setError('');
+    try {
+      await api.patch(`/assignments/${assignment._id}/checkin`, {});
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not check in this asset.');
+    } finally {
+      setCheckingInId('');
+    }
   };
 
   return (
@@ -158,10 +172,12 @@ export default function Assignments() {
                   <td className="px-4 py-3 text-right">
                     {row.status !== 'returned' ? (
                       <button
-                        onClick={() => setModal({ mode: 'checkin', assignment: row })}
+                        type="button"
+                        disabled={checkingInId === row._id}
+                        onClick={() => checkIn(row)}
                         className="border border-white/10 px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted hover:border-emerald-500/40 hover:text-emerald-400"
                       >
-                        Check In
+                        {checkingInId === row._id ? 'Checking in…' : 'Check In'}
                       </button>
                     ) : (
                       <span className="text-[10px] text-muted">

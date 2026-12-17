@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import api from '../api/client.js';
 import DetailTableRow from '../components/DetailTableRow.jsx';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
+import SignaturePad from '../components/SignaturePad.jsx';
 
 const TABS = [['info', 'Info'], ['assets', 'Assets'], ['licenses', 'Licenses'], ['accessories', 'Accessories'], ['consumables', 'Consumables'], ['eulas', 'EULAs']];
 const EXTRA_TABS = ['requestable', 'requested'];
@@ -32,6 +33,7 @@ export default function UserDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [signingAssignment, setSigningAssignment] = useState(null);
 
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
@@ -56,8 +58,8 @@ export default function UserDashboard() {
     try { await api.post('/asset-requests', { assetId }); await load(); setView('requested'); }
     catch (err) { setError(err.response?.data?.message || 'Could not submit the asset request.'); }
   };
-  const acceptAssignment = async (assignmentId) => {
-    try { await api.patch(`/assignments/${assignmentId}/accept`); await load(); }
+  const acceptAssignment = async (assignmentId, signature) => {
+    try { await api.patch(`/assignments/${assignmentId}/accept`, { signature }); setSigningAssignment(null); await load(); }
     catch (err) { setError(err.response?.data?.message || 'Could not accept this assignment.'); }
   };
 
@@ -65,8 +67,10 @@ export default function UserDashboard() {
     <div className="user-breadcrumb"><Link to="/my-assets">Home</Link><span>›</span><span>View profile</span><span>›</span><strong>{currentTitle}</strong></div>
     <div className="user-notice">Asset user portal <span>Use the tabs below to view your assigned equipment, software, and requestable inventory.</span></div>
     <section className="user-profile-card"><div className="user-profile-top"><ProfileAvatar user={user} size="md" /> <div><h1>{user?.name || 'Asset user'}</h1><p>{user?.email || 'No email'} <span>•</span> {user?.role || 'Asset user'}</p><small>Member since {formatDate(user?.createdAt)}</small></div><Link to="/profile" className="user-edit-profile">Edit profile</Link></div><nav className="user-tabs">{[...TABS, ['requestable', 'Requestable'], ['requested', 'Requested']].map(([key, label]) => <button type="button" key={key} onClick={() => setView(key)} className={tab === key ? 'active' : ''}>{label}{key === 'assets' && <b>{summary.assets || 0}</b>}{key === 'licenses' && <b>{summary.licenses || 0}</b>}{key === 'requested' && data?.requested?.length > 0 && <b>{data.requested.length}</b>}</button>)}</nav></section>
-    <section className="user-content-card">{loading ? <div className="p-12 text-center text-sm text-muted">Loading your asset portal...</div> : error ? <div className="p-10 text-center text-sm text-red-700">{error}</div> : tab === 'info' ? <div className="user-info-grid"><div><label>Name</label><strong>{user?.name || '—'}</strong></div><div><label>Email</label><strong>{user?.email || '—'}</strong></div><div><label>Account type</label><strong>{user?.role || 'Asset user'}</strong></div><div><label>Assigned assets</label><strong>{summary.assets || 0}</strong></div><div><label>Assigned licenses</label><strong>{summary.licenses || 0}</strong></div><div><label>Available to request</label><strong>{data?.requestable?.length || 0}</strong></div></div> : tab === 'assets' ? <AssetTable items={data.assets || []} onAccept={acceptAssignment} /> : tab === 'requestable' ? <AssetTable items={data.requestable || []} requestable onRequest={requestAsset} /> : tab === 'requested' ? (data.requested?.length ? <AssetTable items={data.requested} /> : <EmptyState label="requested items" detail="Your submitted asset requests will appear here." />) : tab === 'eulas' ? <EulaTable items={data.eulas || []} /> : <InventoryTable items={data[tab] || []} type={currentTitle} />}</section>
+    <section className="user-content-card">{loading ? <div className="p-12 text-center text-sm text-muted">Loading your asset portal...</div> : error ? <div className="p-10 text-center text-sm text-red-700">{error}</div> : tab === 'info' ? <div className="user-info-grid"><div><label>Name</label><strong>{user?.name || '—'}</strong></div><div><label>Email</label><strong>{user?.email || '—'}</strong></div><div><label>Account type</label><strong>{user?.role || 'Asset user'}</strong></div><div><label>Assigned assets</label><strong>{summary.assets || 0}</strong></div><div><label>Assigned licenses</label><strong>{summary.licenses || 0}</strong></div><div><label>Available to request</label><strong>{data?.requestable?.length || 0}</strong></div></div> : tab === 'assets' ? <AssetTable items={data.assets || []} onAccept={setSigningAssignment} /> : tab === 'requestable' ? <AssetTable items={data.requestable || []} requestable onRequest={requestAsset} /> : tab === 'requested' ? (data.requested?.length ? <AssetTable items={data.requested} /> : <EmptyState label="requested items" detail="Your submitted asset requests will appear here." />) : tab === 'eulas' ? <EulaTable items={data.eulas || []} /> : <InventoryTable items={data[tab] || []} type={currentTitle} />}</section>
     <section className="user-shortcuts"><Link to="/requestable-items"><span>＋</span><strong>Request an asset</strong><small>Browse available equipment</small></Link><Link to="/maintenance"><span>⚒</span><strong>Report an issue</strong><small>Get help with assigned equipment</small></Link><Link to="/documents"><span>▤</span><strong>View documents</strong><small>Manuals and certificates</small></Link></section>
+    {signingAssignment && <SignaturePad terms={data?.assets?.find((item) => item._id === signingAssignment)?.acceptanceTerms} onCancel={() => setSigningAssignment(null)} onSubmit={(signature) => acceptAssignment(signingAssignment, signature)} />}
   </div>;
 }
   
+

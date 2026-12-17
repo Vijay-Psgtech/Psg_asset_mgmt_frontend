@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import api from '../api/client.js';
 
 const TYPES = ['Repair', 'Scheduled Service', 'Inspection', 'Upgrade', 'Other'];
@@ -13,6 +12,7 @@ const PRIORITIES = ['Low', 'Medium', 'High', 'Critical'];
  */
 export default function MaintenanceModal({ mode, record, onClose, onSaved }) {
   const [assets, setAssets] = useState([]);
+  const [types, setTypes] = useState(TYPES);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -32,6 +32,16 @@ export default function MaintenanceModal({ mode, record, onClose, onSaved }) {
     status: record?.status || 'Open',
     notes: record?.notes || '',
   });
+
+  useEffect(() => {
+    api.get('/maintenance/types').then(({ data }) => {
+      const configured = data.types;
+      if (Array.isArray(configured) && configured.length) {
+        setTypes([...new Set([...configured, ...(mode === 'edit' && record?.type ? [record.type] : [])])]);
+        if (mode === 'create') setForm((current) => ({ ...current, type: configured.includes(current.type) ? current.type : configured[0] }));
+      }
+    }).catch(() => setTypes(TYPES));
+  }, [mode, record?.type]);
 
   useEffect(() => {
     if (mode === 'create') {
@@ -99,15 +109,11 @@ export default function MaintenanceModal({ mode, record, onClose, onSaved }) {
     }
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-xs" role="presentation">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="maintenance-modal-title"
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-ink shadow-2xl">
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto border border-white/10 bg-ink shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-          <h2 id="maintenance-modal-title" className="stencil text-sm font-semibold uppercase tracking-widest text-white">
+          <h2 className="stencil text-sm font-semibold uppercase tracking-widest text-white">
             {mode === 'create' ? 'New Maintenance Record' : `Update — ${record?.asset?.assetTag || ''}`}
           </h2>
           <button onClick={onClose} className="text-muted hover:text-white text-xs uppercase tracking-widest">
@@ -132,7 +138,7 @@ export default function MaintenanceModal({ mode, record, onClose, onSaved }) {
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <Field label="Type">
               <select value={form.type} onChange={handleChange('type')} className="input">
-                {TYPES.map((t) => (
+                {types.map((t) => (
                   <option key={t} value={t}>
                     {t}
                   </option>
@@ -251,8 +257,7 @@ export default function MaintenanceModal({ mode, record, onClose, onSaved }) {
           </div>
         </form>
       </div>
-    </div>,
-    document.body
+    </div>
   );
 }
 

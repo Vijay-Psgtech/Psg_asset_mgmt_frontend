@@ -49,7 +49,7 @@ it('loads a space, displays messages, and posts a new message', async () => {
   );
 
   const user = userEvent.setup();
-  render(<Messages />, { route: '/messages', user: { id: 'user-1', name: 'Current User' } });
+  render(<Messages />, { route: '/messages', user: { id: 'user-1', name: 'Current User', institution: 'institution-1' } });
 
   expect(await screen.findByRole('heading', { name: 'Asset support' })).toBeInTheDocument();
   expect(await screen.findByText('Welcome to the space')).toBeInTheDocument();
@@ -57,4 +57,17 @@ it('loads a space, displays messages, and posts a new message', async () => {
   await user.click(screen.getByRole('button', { name: 'Send' }));
 
   expect(await screen.findByText('Hello team')).toBeInTheDocument();
+});
+
+it('waits for an institution selection before requesting conversations or people', async () => {
+  let requestCount = 0;
+  server.use(
+    http.get(apiUrl('/messages/conversations'), () => { requestCount += 1; return HttpResponse.json({ conversations: [] }); }),
+    http.get(apiUrl('/messages/users'), () => { requestCount += 1; return HttpResponse.json({ users: [] }); }),
+  );
+
+  render(<Messages />, { route: '/messages', user: { id: 'superadmin-1', name: 'Superadmin', role: 'superadmin', institution: null } });
+
+  expect(await screen.findByText('Select an institution to use messaging.')).toBeInTheDocument();
+  expect(requestCount).toBe(0);
 });

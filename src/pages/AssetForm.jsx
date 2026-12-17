@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import client from '../api/client.js';
 import { ErrorBanner, Spinner } from '../components/Common.jsx';
 import { DEFAULT_ASSET_CATEGORIES } from '../utils/assetSettings.js';
+import { useTranslate } from '../context/LocaleContext.jsx';
 
 const emptyForm = {
   name: '',
@@ -17,6 +18,7 @@ const emptyForm = {
   warrantyExpiry: '',
   nextAuditAt: '',
   location: '',
+  locationRecord: '',
   notes: '',
   customFields: {},
 };
@@ -24,6 +26,7 @@ const emptyForm = {
 const toDateInput = (iso) => (iso ? new Date(iso).toISOString().slice(0, 10) : '');
 
 export default function AssetForm() {
+  const t = useTranslate();
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
@@ -41,6 +44,7 @@ export default function AssetForm() {
     assetCustomFields: [],
   });
   const [vendors, setVendors] = useState([]);
+  const [locations, setLocations] = useState([]);
   const [vendorLoadMessage, setVendorLoadMessage] = useState('');
 
   useEffect(() => {
@@ -73,6 +77,9 @@ export default function AssetForm() {
       .catch((err) => {
         if (active) setVendorLoadMessage(err.response?.status === 403 ? 'Vendor module is disabled; enter a vendor name instead.' : 'Vendor directory could not be loaded.');
       });
+    client.get('/locations')
+      .then(({ data }) => { if (active) setLocations(data.locations || []); })
+      .catch(() => { if (active) setLocations([]); });
     return () => { active = false; };
   }, [isEdit]);
 
@@ -95,6 +102,7 @@ export default function AssetForm() {
           warrantyExpiry: toDateInput(a.warrantyExpiry),
           nextAuditAt: toDateInput(a.nextAuditAt),
           location: a.location || '',
+          locationRecord: a.locationRecord?._id || a.locationRecord || '',
           notes: a.notes || '',
         });
       })
@@ -117,6 +125,7 @@ export default function AssetForm() {
     });
     const payload = {
       ...form,
+      locationRecord: form.locationRecord || null,
       customFields,
       purchaseCost: form.purchaseCost === '' ? undefined : Number(form.purchaseCost),
       purchaseDate: form.purchaseDate ? new Date(form.purchaseDate).toISOString() : undefined,
@@ -148,19 +157,19 @@ export default function AssetForm() {
 
   return (
     <div className="max-w-2xl">
-      <h1 className="stencil text-2xl font-bold text-zinc-50 mb-6">{isEdit ? 'Edit Asset' : 'New Asset'}</h1>
+      <h1 className="stencil text-2xl font-bold text-zinc-50 mb-6">{t(isEdit ? 'Edit Asset' : 'New Asset')}</h1>
 
       <form onSubmit={handleSubmit} className="card p-6 space-y-5">
         <ErrorBanner message={error} />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="col-span-2">
-            <label className="label">Name *</label>
+            <label className="label">{t('Name')} *</label>
             <input className="input" value={form.name} onChange={update('name')} placeholder="MacBook Pro 14&quot;" required />
           </div>
 
           <div>
-            <label className="label" htmlFor="asset-category">Category *</label>
+            <label className="label" htmlFor="asset-category">{t('Category')} *</label>
             <select id="asset-category" className="input" value={form.category} onChange={update('category')} required>
               {settings.assetCategories.map((c) => (
                 <option key={c} value={c}>{c}</option>
@@ -170,28 +179,29 @@ export default function AssetForm() {
           </div>
 
           <div>
-            <label className="label">Location</label>
-            <input className="input" value={form.location} onChange={update('location')} placeholder="HQ - Floor 3" />
+            <label className="label">{t('Location')}</label>
+            {locations.length > 0 && <select className="input mb-2" aria-label="Managed location" value={form.locationRecord} onChange={update('locationRecord')}><option value="">Use a free-text location</option>{locations.map((location) => <option key={location._id} value={location._id}>{location.name}{location.parent ? ` — ${location.parent.name}` : ''} ({location.type})</option>)}</select>}
+            {!form.locationRecord && <input className="input" value={form.location} onChange={update('location')} placeholder="HQ - Floor 3" />}
           </div>
 
           <div>
-            <label className="label">Brand</label>
+            <label className="label">{t('Brand')}</label>
             <input className="input" value={form.brand} onChange={update('brand')} placeholder="Apple" />
           </div>
 
           <div>
-            <label className="label" htmlFor="asset-model">Model</label>
+            <label className="label" htmlFor="asset-model">{t('Model')}</label>
             <input id="asset-model" className="input" list="asset-model-options" value={form.model} onChange={update('model')} placeholder="M3 Pro" />
             <datalist id="asset-model-options">{settings.assetModels.map((model) => <option key={model} value={model} />)}</datalist>
           </div>
 
           <div>
-            <label className="label">Serial Number</label>
+            <label className="label">{t('Serial Number')}</label>
             <input className="input" value={form.serialNumber} onChange={update('serialNumber')} placeholder="C02XXXXXXX" />
           </div>
 
           <div>
-            <label className="label">Vendor</label>
+            <label className="label">{t('Vendor')}</label>
             <input className="input" value={form.vendor} onChange={(event) => setForm((current) => ({ ...current, vendor: event.target.value, vendorId: null }))} placeholder="Apple Store" />
             {vendorLoadMessage && <p className="mt-1 text-xs text-muted">{vendorLoadMessage}</p>}
           </div>
@@ -213,17 +223,17 @@ export default function AssetForm() {
           </div>
 
           <div>
-            <label className="label">Purchase Date</label>
+            <label className="label">{t('Purchase Date')}</label>
             <input className="input" type="date" value={form.purchaseDate} onChange={update('purchaseDate')} />
           </div>
 
           <div>
-            <label className="label">Purchase Cost (USD)</label>
+            <label className="label">{t('Purchase Cost (USD)')}</label>
             <input className="input" type="number" min="0" step="0.01" value={form.purchaseCost} onChange={update('purchaseCost')} placeholder="1999.00" />
           </div>
 
           <div>
-            <label className="label">Warranty Expiry</label>
+            <label className="label">{t('Warranty Expiry')}</label>
             <input className="input" type="date" value={form.warrantyExpiry} onChange={update('warrantyExpiry')} />
           </div>
 
@@ -234,7 +244,7 @@ export default function AssetForm() {
           </div>
 
           <div className="col-span-2">
-            <label className="label">Notes</label>
+            <label className="label">{t('Notes')}</label>
             <textarea className="input" rows={3} value={form.notes} onChange={update('notes')} placeholder="Any additional details…" />
           </div>
           {settings.assetCustomFields.map((field) => (
@@ -267,7 +277,7 @@ export default function AssetForm() {
 
         <div className="flex gap-3 pt-2">
           <button type="submit" className="btn-primary" disabled={saving || !settingsReady}>
-            {saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Asset'}
+            {saving ? 'Saving…' : isEdit ? t('Save Changes') : t('Create Asset')}
           </button>
           <button type="button" className="btn-ghost" onClick={() => navigate(-1)}>
             Cancel
