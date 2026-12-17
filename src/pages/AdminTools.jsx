@@ -9,16 +9,25 @@ export default function AdminTools() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [purgePreview, setPurgePreview] = useState(null);
+  const [retentionPolicy, setRetentionPolicy] = useState(null);
+  const [securityReadiness, setSecurityReadiness] = useState(null);
+  const [privacyRequests, setPrivacyRequests] = useState([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [{ data: backupData }, { data: previewData }] = await Promise.all([
+      const [{ data: backupData }, { data: previewData }, { data: policyData }, { data: securityData }, { data: requestData }] = await Promise.all([
         api.get('/admin-tools/backups'),
         api.get('/admin-tools/purge-preview'),
+        api.get('/admin-tools/retention-policy'),
+        api.get('/admin-tools/security-readiness'),
+        api.get('/admin-tools/privacy-requests'),
       ]);
       setBackups(backupData.backups || []);
       setPurgePreview(previewData);
+      setRetentionPolicy(policyData.policy);
+      setSecurityReadiness(securityData);
+      setPrivacyRequests(requestData.requests || []);
       setError('');
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Could not load admin tools.');
@@ -76,6 +85,47 @@ export default function AdminTools() {
     }
   };
 
+  const saveRetentionPolicy = async (event) => {
+    event.preventDefault(); setBusy('retention'); setError(''); setMessage('');
+    try {
+      const { data } = await api.put('/admin-tools/retention-policy', {
+        deletedAssetDays: retentionPolicy.deletedAssetDays,
+        deletedUserDays: retentionPolicy.deletedUserDays,
+        auditLogDays: retentionPolicy.auditLogDays,
+        privacyRequestDays: retentionPolicy.privacyRequestDays,
+        automaticPurgeEnabled: retentionPolicy.automaticPurgeEnabled,
+      });
+      setRetentionPolicy(data.policy);
+      await load();
+      setMessage('Retention policy saved. Automatic deletion is only active when explicitly enabled.');
+    } catch (requestError) { setError(requestError.response?.data?.message || 'Could not save retention settings.'); }
+    finally { setBusy(''); }
+  };
+
+  const runPurge = async () => {
+    const confirmation = window.prompt('This permanently deletes all records currently eligible under the policy. Type PURGE EXPIRED DATA to continue.');
+    if (confirmation !== 'PURGE EXPIRED DATA') return;
+    setBusy('purge'); setError(''); setMessage('');
+    try {
+      const { data } = await api.post('/admin-tools/purge', { confirmation });
+      setPurgePreview(data.preview);
+      setMessage(`Permanent cleanup finished: ${data.result.purgedAssets} assets, ${data.result.purgedUsers} users, ${data.result.purgedAuditLogs} audit events, and ${data.result.purgedPrivacyRequests} old privacy requests removed.`);
+    } catch (requestError) { setError(requestError.response?.data?.message || 'Permanent cleanup failed.'); }
+    finally { setBusy(''); }
+  };
+
+  const reviewPrivacyRequest = async (id, status) => {
+    const response = window.prompt('Optional response for the requester:', 'Your request was reviewed by an administrator.');
+    if (response === null) return;
+    setBusy(id); setError('');
+    try {
+      await api.patch(`/admin-tools/privacy-requests/${id}`, { status, response });
+      await load();
+      setMessage('Privacy request updated.');
+    } catch (requestError) { setError(requestError.response?.data?.message || 'Could not update the privacy request.'); }
+    finally { setBusy(''); }
+  };
+
   if (loading) return <Spinner label="LOADING ADMIN TOOLS" />;
 
   return (
@@ -89,9 +139,28 @@ export default function AdminTools() {
       </section>
       <section className="card space-y-3 p-5">
         <h2 className="text-lg font-semibold text-ink">Deleted-record retention preview</h2>
-        <p className="text-sm text-muted">This is preview-only. No permanent deletion action is exposed. Records are counted only after the 30-day grace period.</p>
-        {purgePreview && <div className="grid gap-3 sm:grid-cols-3"><div className="rounded border border-line p-3"><strong className="block text-xl text-ink">{purgePreview.eligible.assets}</strong><span className="text-xs text-muted">eligible deleted assets</span></div><div className="rounded border border-line p-3"><strong className="block text-xl text-ink">{purgePreview.eligible.users}</strong><span className="text-xs text-muted">eligible deleted users</span></div><div className="rounded border border-line p-3"><strong className="block text-sm text-ink">Preview only</strong><span className="text-xs text-muted">permanent purge is disabled</span></div></div>}
+        <p className="text-sm text-muted">Eligible records are permanently erased. The preview does not delete data. Configure retention below; automatic deletion is off by default.</p>
+        {purgePreview && <div className="grid gap-3 sm:grid-cols-4">{Object.entries(purgePreview.eligible).map(([key, value]) => <div key={key} className="rounded border border-line p-3"><strong className="block text-xl text-ink">{value}</strong><span className="text-xs text-muted">eligible {key}</span></div>)}</div>}
+        <button type="button" className="btn-outline border-red-300 text-red-700" disabled={Boolean(busy) || !purgePreview || !Object.values(purgePreview.eligible).some(Boolean)} onClick={runPurge}>Permanently purge eligible data</button>
       </section>
+      {retentionPolicy && <form className="card space-y-4 p-5" onSubmit={saveRetentionPolicy}>
+        <div><h2 className="text-lg font-semibold text-ink">Retention policy</h2><p className="text-sm text-muted">Minimum recovery periods are enforced by the API. Audit and privacy-request retention can be longer.</p></div>
+        <div className="grid gap-4 sm:grid-cols-2">{[
+          ['deletedAssetDays', 'Deleted asset recovery days'], ['deletedUserDays', 'Deleted account recovery days'],
+          ['auditLogDays', 'Audit log retention days'], ['privacyRequestDays', 'Privacy request retention days'],
+        ].map(([key, label]) => <label key={key} className="label">{label}<input className="input mt-2" type="number" min={key === 'auditLogDays' ? 90 : key === 'privacyRequestDays' ? 365 : 30} max="3650" value={retentionPolicy[key]} onChange={(event) => setRetentionPolicy((current) => ({ ...current, [key]: Number(event.target.value) }))} /></label>)}</div>
+        <label className="flex items-start gap-3 text-sm text-ink"><input type="checkbox" checked={retentionPolicy.automaticPurgeEnabled} onChange={(event) => setRetentionPolicy((current) => ({ ...current, automaticPurgeEnabled: event.target.checked }))} /><span>Enable the daily automatic purge job. This permanently removes eligible records.</span></label>
+        <button className="btn-primary" disabled={Boolean(busy)}>Save retention policy</button>
+      </form>}
+      <section className="card space-y-4 p-5">
+        <div><h2 className="text-lg font-semibold text-ink">Privacy requests</h2><p className="text-sm text-muted">Review access, correction, deletion, and restriction requests. Completing deletion disables the account and schedules erasure under the configured policy.</p></div>
+        {privacyRequests.length === 0 ? <p className="text-sm text-muted">No privacy requests are waiting.</p> : privacyRequests.map((item) => <article key={item._id} className="rounded border border-line p-3"><div className="flex flex-wrap justify-between gap-2"><strong className="text-sm text-ink">{item.type} · {item.requester?.name || 'Former user'} ({item.requester?.email || 'identity erased'})</strong><span className="text-xs text-muted">{item.status.replaceAll('_', ' ')}</span></div>{item.details && <p className="mt-2 text-sm text-muted">{item.details}</p>}<div className="mt-3 flex flex-wrap gap-2">{item.status === 'pending' && <button className="btn-outline text-xs" disabled={Boolean(busy)} onClick={() => reviewPrivacyRequest(item._id, 'in_review')}>Start review</button>}{!['completed', 'rejected'].includes(item.status) && <><button className="btn-outline text-xs" disabled={Boolean(busy)} onClick={() => reviewPrivacyRequest(item._id, 'completed')}>Complete</button><button className="btn-outline text-xs" disabled={Boolean(busy)} onClick={() => reviewPrivacyRequest(item._id, 'rejected')}>Reject</button></>}</div>{item.response && <p className="mt-2 text-xs text-muted">Response: {item.response}</p>}</article>)}
+      </section>
+      {securityReadiness && <section className="card space-y-4 p-5">
+        <div><h2 className="text-lg font-semibold text-ink">Security and integration readiness</h2><p className="text-sm text-muted">This validates configuration shape; external connection checks require deployment credentials and are explicitly marked below.</p></div>
+        <div className="grid gap-2 sm:grid-cols-2">{Object.entries(securityReadiness.controls).map(([key, value]) => <div key={key} className="rounded border border-line p-3 text-sm"><strong>{key}</strong><p className="text-xs text-muted">Configured: {String(value.configured)} · Verified: {String(value.verified)}</p></div>)}{Object.entries(securityReadiness.integrations).map(([key, value]) => <div key={key} className="rounded border border-line p-3 text-sm"><strong>{key}</strong><p className="text-xs text-muted">Configured: {String(value.configured)} · Live check: {value.liveCheck}</p></div>)}</div>
+        <p className="text-xs text-muted">{securityReadiness.note}</p>
+      </section>}
     </div>
   );
 }

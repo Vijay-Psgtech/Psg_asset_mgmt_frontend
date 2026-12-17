@@ -210,6 +210,7 @@ function Approvals() {
 
 function Tickets() {
   const { user } = useAuth();
+  const institutionId = String(user?.institution?._id || user?.institution || '');
   const [rows, setRows] = useState([]);
   const [configuration, setConfiguration] = useState({});
   const [form, setForm] = useState({ title: '', description: '', category: '', supportGroup: '', priority: 'normal' });
@@ -218,7 +219,13 @@ function Tickets() {
   const [error, setError] = useState('');
   const canManage = ['service_technician', 'admin', 'superadmin'].includes(user?.role);
   const load = useCallback(async () => {
+    if (!institutionId) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
+    setRows([]);
     try {
       const { data } = await api.get('/tickets');
       setRows(data.data || []);
@@ -228,13 +235,18 @@ function Tickets() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [institutionId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
+    if (!institutionId) {
+      setConfiguration({});
+      return undefined;
+    }
     api.get('/tickets/configuration')
       .then(({ data }) => setConfiguration(data.configuration || {}))
       .catch((err) => setError(err.response?.data?.message || 'Could not load ticket configuration.'));
-  }, []);
+    return undefined;
+  }, [institutionId]);
   const submit = async (event) => {
     event.preventDefault();
     setSaving(true);
@@ -272,6 +284,8 @@ function Tickets() {
     if (completedAt) return new Date(completedAt) <= new Date(dueAt) ? 'Met' : 'Breached';
     return new Date() <= new Date(dueAt) ? 'On time' : 'Breached';
   };
+
+  if (!institutionId) return <div className="space-y-4"><header><div className="dashboard-eyebrow">Service desk / tickets</div><h1 className="mt-2 text-3xl font-semibold text-ink">Support tickets</h1></header><p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Select an institution to view and create support tickets.</p></div>;
 
   return (
     <div className="space-y-5">
@@ -413,6 +427,8 @@ function Endpoints() {
 }
 
 function Setup() {
+  const { user } = useAuth();
+  const institutionId = String(user?.institution?._id || user?.institution || '');
   const [config, setConfig] = useState({});
   const [form, setForm] = useState({ auditIntervalDays: 90, ticketCategories: '', supportGroups: '', slaRules: '[]', businessHours: '{"timezone":"Asia/Kolkata","workingDays":[1,2,3,4,5],"startTime":"09:00","endTime":"17:00","holidays":[]}', templates: '[]', automationRules: '[]', approvalPolicies: '[]' });
   const [loading, setLoading] = useState(true);
@@ -420,6 +436,10 @@ function Setup() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const load = useCallback(async () => {
+    if (!institutionId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     try {
       const { data } = await api.get('/setup');
@@ -441,7 +461,7 @@ function Setup() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [institutionId]);
   useEffect(() => { load(); }, [load]);
   const save = async (event) => {
     event.preventDefault();
@@ -475,6 +495,7 @@ function Setup() {
     ['approvalPolicies', 'Approval policies', '[{"requestType":"change","approverRoles":["admin","superadmin"]}]'],
     ['automationRules', 'Automation rules', '[{"name":"Notify requester","trigger":"approval_approved","action":"notify_requester","enabled":true}]'],
   ];
+  if (!institutionId) return <div className="space-y-4"><header><div className="dashboard-eyebrow">Settings / service setup</div><h1 className="mt-2 text-3xl font-semibold text-ink">Service setup</h1></header><p className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Select an institution to manage service configuration.</p></div>;
   return (
     <div className="space-y-5">
       <header><div className="dashboard-eyebrow">Settings / service setup</div><h1 className="mt-2 text-3xl font-semibold text-ink">Service setup</h1><p className="mt-1 text-sm text-muted">Configure institution-specific categories, support groups, SLAs, templates, approval routing, and safe automation rules.</p></header>

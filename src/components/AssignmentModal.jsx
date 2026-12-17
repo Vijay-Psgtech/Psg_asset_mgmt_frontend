@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
 import api from '../api/client.js';
 
 /**
@@ -28,7 +27,7 @@ export default function AssignmentModal({ mode, assignment, onClose, onSaved }) 
       // ASSUMPTION: GET /api/assets?status=Available exists on your assets API
       api
         .get('/assets', { params: { status: 'available' } })
-        .then((res) => setAvailableAssets(res.data?.items || res.data || []))
+        .then((res) => setAvailableAssets(res.data?.items || res.data?.data || []))
         .catch(() => setAvailableAssets([]));
     }
   }, [mode]);
@@ -67,20 +66,14 @@ export default function AssignmentModal({ mode, assignment, onClose, onSaved }) 
     }
   };
 
-  return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-xs" role="presentation">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="assignment-modal-title"
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-lg flex-col overflow-hidden border border-white/10 bg-ink shadow-2xl"
-      >
-        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
-          <h2 id="assignment-modal-title" className="stencil text-sm font-semibold uppercase tracking-widest text-white">
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <div className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto border border-white/10 bg-ink shadow-2xl">
+        <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
+          <h2 className="stencil text-sm font-semibold uppercase tracking-widest text-white">
             {mode === 'checkout' ? 'New Checkout' : `Check In — ${assignment?.asset?.assetTag || ''}`}
           </h2>
           <button
-            type="button"
             onClick={onClose}
             className="text-muted hover:text-white text-xs uppercase tracking-widest"
           >
@@ -88,7 +81,7 @@ export default function AssignmentModal({ mode, assignment, onClose, onSaved }) 
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="min-h-0 space-y-4 overflow-y-auto px-5 py-5">
+        <form onSubmit={handleSubmit} className="space-y-4 px-5 py-5">
           {mode === 'checkout' ? (
             <>
               <Field label="Asset">
@@ -174,8 +167,7 @@ export default function AssignmentModal({ mode, assignment, onClose, onSaved }) 
           </div>
         </form>
       </div>
-    </div>,
-    document.body
+    </div>
   );
 }
 

@@ -23,6 +23,7 @@ function conversationName(conversation, currentUserId) {
 export default function Messages() {
   const { user } = useAuth();
   const currentUserId = userId(user);
+  const institutionId = String(user?.institution?._id || user?.institution || '');
   const [conversations, setConversations] = useState([]);
   const [people, setPeople] = useState([]);
   const [activeId, setActiveId] = useState('');
@@ -50,6 +51,17 @@ export default function Messages() {
   }, []);
 
   useEffect(() => {
+    if (!institutionId) {
+      setConversations([]);
+      setPeople([]);
+      setActiveId('');
+      setLoading(false);
+      return undefined;
+    }
+    setConversations([]);
+    setPeople([]);
+    setActiveId('');
+    setMessages([]);
     let active = true;
     const load = async () => {
       try {
@@ -84,7 +96,7 @@ export default function Messages() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [institutionId]);
 
   useEffect(() => {
     if (!activeId) {
@@ -216,6 +228,7 @@ export default function Messages() {
   };
 
   if (loading) return <div className="flex min-h-80 items-center justify-center"><Spinner /></div>;
+  if (!institutionId) return <div className="mx-auto max-w-3xl p-6"><h1 className="text-2xl font-bold text-ink">Messages</h1><p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Select an institution to use messaging.</p></div>;
 
   return (
     <div className="mx-auto flex h-[calc(100vh-7rem)] min-h-[34rem] max-w-7xl flex-col gap-4 p-4 md:p-6">

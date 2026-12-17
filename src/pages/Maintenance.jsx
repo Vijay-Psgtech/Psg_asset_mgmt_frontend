@@ -13,7 +13,7 @@ const TABS = [
   { key: 'Completed', label: 'Completed' },
 ];
 
-const TYPE_OPTIONS = ['all', 'Repair', 'Scheduled Service', 'Inspection', 'Upgrade', 'Other'];
+const DEFAULT_TYPE_OPTIONS = ['Repair', 'Scheduled Service', 'Inspection', 'Upgrade', 'Other'];
 const PRIORITY_OPTIONS = ['all', 'Low', 'Medium', 'High', 'Critical'];
 
 export default function Maintenance() {
@@ -22,6 +22,7 @@ export default function Maintenance() {
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [search, setSearch] = useState('');
   const [rows, setRows] = useState([]);
+  const [typeOptions, setTypeOptions] = useState(DEFAULT_TYPE_OPTIONS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [modal, setModal] = useState(null);
@@ -49,6 +50,12 @@ export default function Maintenance() {
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    api.get('/maintenance/types').then(({ data }) => {
+      if (Array.isArray(data.types) && data.types.length) setTypeOptions(data.types);
+    }).catch(() => setTypeOptions(DEFAULT_TYPE_OPTIONS));
+  }, []);
 
   const handleSaved = () => {
     setModal(null);
@@ -121,7 +128,7 @@ export default function Maintenance() {
               onChange={(e) => setTypeFilter(e.target.value)}
               className="mt-1 w-full border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-amber-500/50 focus:outline-none"
             >
-              {TYPE_OPTIONS.map((option) => (
+              {['all', ...typeOptions].map((option) => (
                 <option key={option} value={option} className="bg-slate-900 text-white">
                   {option === 'all' ? 'All types' : option}
                 </option>

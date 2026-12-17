@@ -66,6 +66,29 @@ it('opens assignment details on row click without intercepting the check-in acti
   expect(screen.queryByRole('heading', { name: 'Assignment details' })).not.toBeInTheDocument();
 });
 
+it('checks an assignment in directly from the row action', async () => {
+  const user = userEvent.setup();
+  let checkedInPath = '';
+  server.use(
+    http.get(apiUrl('/assignments'), () => HttpResponse.json({ data: [{
+      _id: 'assignment-one-click',
+      asset: { name: 'ThinkPad', assetTag: 'AST-001' },
+      assignedTo: { name: 'Jordan Lee' },
+      status: 'assigned',
+    }] })),
+    http.patch(apiUrl('/assignments/:id/checkin'), ({ request, params }) => {
+      checkedInPath = new URL(request.url).pathname;
+      return HttpResponse.json({ _id: params.id, status: 'returned' });
+    }),
+  );
+
+  render(<Assignments />, { route: '/assignments' });
+  await user.click(await screen.findByRole('button', { name: 'Check In' }));
+
+  await waitFor(() => expect(checkedInPath).toBe('/api/assignments/assignment-one-click/checkin'));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 it('shows empty and failed assignment states', async () => {
   let shouldFail = false;
   server.use(http.get(apiUrl('/assignments'), () => {

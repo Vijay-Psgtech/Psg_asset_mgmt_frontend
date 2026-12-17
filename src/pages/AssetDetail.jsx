@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import client from '../api/client.js';
 import StatusChip from '../components/StatusChip.jsx';
 import { Spinner, ErrorBanner } from '../components/Common.jsx';
-import { getAssetStatusLabel } from '../utils/assetSettings.js';
+import { getAssetStatusColor, getAssetStatusLabel } from '../utils/assetSettings.js';
 
 const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
 const currency = (n) => (n || n === 0 ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n) : '—');
@@ -115,7 +115,8 @@ export default function AssetDetail() {
   if (error) return <ErrorBanner message={error} />;
   if (!data) return null;
 
-  const { asset, assignmentHistory, maintenanceHistory } = data;
+  const { asset, assignmentHistory, maintenanceHistory, activityHistory = [] } = data;
+  const limitedView = Boolean(data.limitedView);
 
   return (
     <div>
@@ -123,14 +124,14 @@ export default function AssetDetail() {
         <div>
           <div className="flex items-center gap-3 mb-1">
             <span className="font-mono text-accent text-sm">{asset.assetTag}</span>
-            <StatusChip status={asset.status} label={getAssetStatusLabel(asset.status, settings.assetStatusLabels)} />
+            <StatusChip status={asset.status} label={getAssetStatusLabel(asset.status, settings.assetStatusLabels)} color={getAssetStatusColor(asset.status, settings.assetStatusLabels)} />
           </div>
           <h1 className="stencil text-2xl font-bold text-zinc-50">{asset.name}</h1>
         </div>
-        <div className="flex gap-2">
+        {!limitedView && <div className="flex gap-2">
           <Link to={`/assets/${id}/edit`} className="btn-outline text-xs py-1.5">Edit</Link>
           <button className="btn-outline text-xs py-1.5 hover:border-red-400 hover:text-red-400" onClick={handleDelete}>Delete</button>
-        </div>
+        </div>}
       </div>
 
       <ErrorBanner message={actionError} />
@@ -144,8 +145,8 @@ export default function AssetDetail() {
               <div><dt className="text-muted text-xs mb-0.5">Location</dt><dd className="text-zinc-100">{asset.location || '—'}</dd></div>
               <div><dt className="text-muted text-xs mb-0.5">Brand / Model</dt><dd className="text-zinc-100">{[asset.brand, asset.model].filter(Boolean).join(' / ') || '—'}</dd></div>
               <div><dt className="text-muted text-xs mb-0.5">Serial Number</dt><dd className="text-zinc-100 font-mono text-xs">{asset.serialNumber || '—'}</dd></div>
-              <div><dt className="text-muted text-xs mb-0.5">Vendor</dt><dd className="text-zinc-100">{asset.vendor || '—'}</dd></div>
-              <div><dt className="text-muted text-xs mb-0.5">Purchase Cost</dt><dd className="text-zinc-100">{currency(asset.purchaseCost)}</dd></div>
+              {!limitedView && <div><dt className="text-muted text-xs mb-0.5">Vendor</dt><dd className="text-zinc-100">{asset.vendor || '—'}</dd></div>}
+              {!limitedView && <div><dt className="text-muted text-xs mb-0.5">Purchase Cost</dt><dd className="text-zinc-100">{currency(asset.purchaseCost)}</dd></div>}
               <div><dt className="text-muted text-xs mb-0.5">Purchase Date</dt><dd className="text-zinc-100">{fmtDate(asset.purchaseDate)}</dd></div>
               <div><dt className="text-muted text-xs mb-0.5">Warranty Expiry</dt><dd className="text-zinc-100">{fmtDate(asset.warrantyExpiry)}</dd></div>
               {settings.assetCustomFields.map((field) => {
@@ -165,10 +166,10 @@ export default function AssetDetail() {
           <div className="card p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-[11px] font-mono uppercase tracking-wider text-muted">Assignment History</div>
-              {asset.status === 'available' && (
+              {!limitedView && asset.status === 'available' && (
                 <button className="btn-primary text-xs py-1.5" onClick={() => setShowAssign(true)}>Assign</button>
               )}
-              {asset.status === 'assigned' && (
+              {!limitedView && asset.status === 'assigned' && (
                 <button className="btn-outline text-xs py-1.5" onClick={handleReturn}>Mark Returned</button>
               )}
             </div>
@@ -189,10 +190,15 @@ export default function AssetDetail() {
             )}
           </div>
 
+          {!limitedView && <div className="card p-6">
+            <div className="text-[11px] font-mono uppercase tracking-wider text-muted mb-4">Lifecycle activity</div>
+            {activityHistory.length === 0 ? <div className="text-sm text-muted py-4">No lifecycle activity recorded yet.</div> : <ol className="space-y-3">{activityHistory.map((event) => <li key={event._id} className="border-b border-line pb-3 last:border-0 last:pb-0"><div className="flex items-center justify-between gap-3"><strong className="text-sm capitalize text-zinc-100">{event.action?.replace(/_/g, ' ')}</strong><time className="text-xs text-muted">{fmtDate(event.createdAt)}</time></div><div className="mt-1 text-xs text-muted">{event.performedBy?.name || 'System'}{event.changes?.assignedTo?.name ? ` · ${event.changes.assignedTo.name}` : ''}</div></li>)}</ol>}
+          </div>}
+
           <div className="card p-6">
             <div className="flex items-center justify-between mb-4">
               <div className="text-[11px] font-mono uppercase tracking-wider text-muted">Maintenance History</div>
-              <Link to="/maintenance" state={{ assetId: id }} className="btn-outline text-xs py-1.5">Log Maintenance</Link>
+              {!limitedView && <Link to="/maintenance" state={{ assetId: id }} className="btn-outline text-xs py-1.5">Log Maintenance</Link>}
             </div>
             {maintenanceHistory.length === 0 ? (
               <div className="text-sm text-muted py-4">No maintenance recorded.</div>

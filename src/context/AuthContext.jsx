@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import client, { setAccessToken } from '../api/client.js';
+import client, { getAccessToken, setAccessToken, setImpersonatingMode } from '../api/client.js';
 
 export const AuthContext = createContext(null);
 const SESSION_HINT_KEY = 'assetrak_had_session';
@@ -10,6 +10,8 @@ export function AuthProvider({ children }) {
   const [bootstrapError, setBootstrapError] = useState('');
   const [loading, setLoading] = useState(() => localStorage.getItem(SESSION_HINT_KEY) === '1');
   const bootstrapped = useRef(false);
+  const originalSession = useRef(null);
+  const [impersonating, setImpersonating] = useState(false);
 
   const bootstrap = useCallback(async () => {  
     setBootstrapError('');
@@ -20,6 +22,9 @@ export function AuthProvider({ children }) {
       setAccessToken(null);
       setUser(null);
       setInstitutions([]);
+      originalSession.current = null;
+      setImpersonating(false);
+      setImpersonatingMode(false);
       localStorage.removeItem(SESSION_HINT_KEY);
       if (error.response?.status !== 401) {
         setBootstrapError('Unable to verify your session. Check your connection and sign in again.');
@@ -55,6 +60,9 @@ export function AuthProvider({ children }) {
     const onExpired = () => {
       setUser(null);
       setInstitutions([]);
+      originalSession.current = null;
+      setImpersonating(false);
+      setImpersonatingMode(false);
       localStorage.removeItem(SESSION_HINT_KEY);
     };
     window.addEventListener('auth:expired', onExpired);
@@ -89,16 +97,39 @@ export function AuthProvider({ children }) {
       setUser(null);
       setInstitutions([]);
       setBootstrapError('');
+      originalSession.current = null;
+      setImpersonating(false);
+      setImpersonatingMode(false);
       localStorage.removeItem(SESSION_HINT_KEY);
     }
   }, []);
 
   const updateUser = useCallback((nextUser) => setUser(nextUser), []);
 
+  const beginImpersonation = useCallback(async (userId, reason) => {
+    const { data } = await client.post(`/users/${userId}/impersonate`, { reason });
+    originalSession.current = { token: getAccessToken(), user };
+    setAccessToken(data.accessToken);
+    setUser(data.user);
+    setInstitutions(data.user.institution ? [data.user.institution] : []);
+    setImpersonating(true);
+    setImpersonatingMode(true);
+  }, [user]);
+
+  const endImpersonation = useCallback(() => {
+    if (!originalSession.current) return;
+    setAccessToken(originalSession.current.token);
+    setUser(originalSession.current.user);
+    originalSession.current = null;
+    setImpersonating(false);
+    setImpersonatingMode(false);
+  }, []);
+
   const clearBootstrapError = useCallback(() => setBootstrapError(''), []);
 
   return (
-    <AuthContext.Provider value={{ user, institutions, loading, bootstrapError, clearBootstrapError, login, logout, switchInstitution, updateUser }}>
+    <AuthContext.Provider value={{ user, institutions, loading, bootstrapError, clearBootstrapError, login, logout, switchInstitution, updateUser, beginImpersonation, endImpersonation, impersonating }}>
+      {impersonating && <div className="fixed inset-x-0 top-0 z-[100] flex items-center justify-center gap-3 bg-amber-300 px-3 py-2 text-sm font-semibold text-amber-950">Impersonating {user?.name}. Actions are audited.<button className="underline" onClick={endImpersonation}>Return to administrator</button></div>}
       {children}
     </AuthContext.Provider>
   );

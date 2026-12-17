@@ -16,6 +16,7 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [authSource, setAuthSource] = useState('local');
   const [ldapEnabled, setLdapEnabled] = useState(false);
+  const [samlEnabled, setSamlEnabled] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [mode, setMode] = useState(resetToken ? 'reset' : 'login');
@@ -30,6 +31,12 @@ export default function Login() {
     client.get('/auth/ldap-status')
       .then(({ data }) => setLdapEnabled(Boolean(data.enabled)))
       .catch(() => setLdapEnabled(false));
+  }, []);
+
+  useEffect(() => {
+    client.get('/auth/saml/status')
+      .then(({ data }) => setSamlEnabled(Boolean(data.enabled)))
+      .catch(() => setSamlEnabled(false));
   }, []);
 
   const handleSubmit = async (e) => {
@@ -219,6 +226,7 @@ export default function Login() {
                 ? (mode === 'login' ? 'Signing In…' : mode === 'forgot' ? 'Sending…' : 'Updating…')
                 : (mode === 'login' ? 'Sign In' : mode === 'forgot' ? 'Send Reset Link' : 'Reset Password')}
             </button>
+            {mode === 'login' && samlEnabled && <button type="button" className="btn-outline w-full" onClick={() => { localStorage.setItem('assetrak_had_session', '1'); window.location.assign('/api/auth/saml/login'); }}>Continue with Microsoft Entra ID</button>}
           </form>
 
           {mode !== 'login' ? (

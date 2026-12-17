@@ -28,7 +28,7 @@ it('loads and saves the institution setup configuration', async () => {
     }),
   );
 
-  render(<OperationalModules kind="setup" />, { route: '/setup' });
+  render(<OperationalModules kind="setup" />, { route: '/setup', user: { institution: 'institution-1' } });
 
   const categories = await screen.findByLabelText(/Ticket categories/);
   await user.clear(categories);
@@ -51,7 +51,7 @@ it('reports malformed setup JSON without sending an invalid update', async () =>
     }),
   );
 
-  render(<OperationalModules kind="setup" />, { route: '/setup' });
+  render(<OperationalModules kind="setup" />, { route: '/setup', user: { institution: 'institution-1' } });
   const slaRules = await screen.findByRole('textbox', { name: /SLA rules/ });
   await user.clear(slaRules);
   await user.type(slaRules, 'not-json');
@@ -59,6 +59,29 @@ it('reports malformed setup JSON without sending an invalid update', async () =>
 
   expect(await screen.findByText('Rules, templates, automations, and policies must be valid JSON.')).toBeInTheDocument();
   expect(patchCalled).toBe(false);
+});
+
+it('does not call tenant ticket APIs until an institution is selected', async () => {
+  let requestCount = 0;
+  server.use(
+    http.get(apiUrl('/tickets'), () => { requestCount += 1; return HttpResponse.json({ data: [] }); }),
+    http.get(apiUrl('/tickets/configuration'), () => { requestCount += 1; return HttpResponse.json({ configuration: {} }); }),
+  );
+
+  render(<OperationalModules kind="tickets" />, { route: '/tickets', user: { institution: null } });
+
+  expect(await screen.findByText('Select an institution to view and create support tickets.')).toBeInTheDocument();
+  expect(requestCount).toBe(0);
+});
+
+it('does not request service setup when an administrator has no selected institution', async () => {
+  let requestCount = 0;
+  server.use(http.get(apiUrl('/setup'), () => { requestCount += 1; return HttpResponse.json({ configuration: {} }); }));
+
+  render(<OperationalModules kind="setup" />, { route: '/setup', user: { role: 'admin', institution: null } });
+
+  expect(await screen.findByText('Select an institution to manage service configuration.')).toBeInTheDocument();
+  expect(requestCount).toBe(0);
 });
 
 it('creates a vendor and displays the persisted directory entry', async () => {

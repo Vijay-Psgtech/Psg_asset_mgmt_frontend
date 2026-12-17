@@ -2,7 +2,13 @@ import { useCallback, useEffect, useState } from 'react';
 import api from '../api/client.js';
 import { EmptyState, ErrorBanner, Spinner } from '../components/Common.jsx';
 
-const EMPTY_FORM = { name: '', description: '', modules: [], memberIds: [] };
+const EMPTY_FORM = { name: '', description: '', modules: [], permissions: [], memberIds: [] };
+const ACTION_PERMISSIONS = [
+  ['assets.create', 'Create assets'], ['assets.update', 'Edit assets'], ['assets.delete', 'Delete assets'], ['assets.archive', 'Archive and restore assets'],
+  ['assignments.read', 'View assignments'], ['assignments.checkout', 'Check out assets'], ['assignments.checkin', 'Check in assets'], ['assignments.transfer', 'Transfer assignments'], ['assignments.delete', 'Remove assignment records'],
+  ['kits.read', 'View kits and checkouts'], ['kits.manage', 'Create and edit kits'], ['kits.checkout', 'Check out kits'], ['kits.checkin', 'Check in kits'],
+  ['maintenance.read', 'View maintenance'], ['maintenance.manage', 'Manage maintenance'], ['reports.read', 'View reports'], ['users.manage', 'Manage users'],
+];
 
 export default function PermissionGroups() {
   const [groups, setGroups] = useState([]);
@@ -42,6 +48,7 @@ export default function PermissionGroups() {
       name: group.name,
       description: group.description || '',
       modules: group.modules || [],
+      permissions: group.permissions || [],
       memberIds: (group.members || []).map((member) => member._id),
     });
     setMessage('');
@@ -98,7 +105,7 @@ export default function PermissionGroups() {
 
   return (
     <div className="space-y-5">
-      <header><div className="dashboard-eyebrow">People / permissions</div><h1 className="mt-2 text-3xl font-semibold text-ink">Permission groups</h1><p className="mt-1 text-sm text-muted">Bundle additional module visibility for institution users. Existing roles continue to control privileged actions.</p></header>
+      <header><div className="dashboard-eyebrow">People / permissions</div><h1 className="mt-2 text-3xl font-semibold text-ink">Permission groups</h1><p className="mt-1 text-sm text-muted">Grant module visibility and specific API actions to selected users. Tenant boundaries remain enforced.</p></header>
       <ErrorBanner message={error} />
       {message && <p role="status" className="text-sm text-emerald-700">{message}</p>}
       <div className="grid gap-5 xl:grid-cols-[1fr_1.2fr]">
@@ -107,13 +114,14 @@ export default function PermissionGroups() {
           <label className="label">Group name<input className="input mt-2" required minLength="2" maxLength="100" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} /></label>
           <label className="label">Description<textarea className="input mt-2 min-h-20" maxLength="500" value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} /></label>
           <fieldset className="space-y-2"><legend className="label">Additional modules</legend><div className="grid gap-2 sm:grid-cols-2">{modules.map((module) => <label key={module.key} className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={form.modules.includes(module.key)} onChange={() => toggle('modules', module.key)} />{module.label}</label>)}</div></fieldset>
+          <fieldset className="space-y-2"><legend className="label">Action permissions</legend><p className="text-xs text-muted">These permissions supplement standard role access for group members.</p><div className="grid gap-2 sm:grid-cols-2">{ACTION_PERMISSIONS.map(([key, label]) => <label key={key} className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={form.permissions.includes(key)} onChange={() => toggle('permissions', key)} />{label}</label>)}</div></fieldset>
           <fieldset className="space-y-2"><legend className="label">Members</legend><div className="max-h-48 space-y-2 overflow-auto rounded border border-line p-3">{users.map((user) => <label key={user._id} className="flex items-center gap-2 text-sm text-ink"><input type="checkbox" checked={form.memberIds.includes(user._id)} onChange={() => toggle('memberIds', user._id)} /><span>{user.name} <span className="text-xs text-muted">({user.email} · {user.role})</span></span></label>)}</div></fieldset>
           <button type="submit" className="btn-primary text-xs" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save group' : 'Create group'}</button>
         </form>
         <section className="space-y-3">
           {groups.length ? groups.map((group) => <article key={group._id} className="card space-y-3 p-4">
             <div className="flex items-start justify-between gap-3"><div><h2 className="font-semibold text-ink">{group.name}</h2><p className="mt-1 text-sm text-muted">{group.description || 'No description'}</p></div><div className="flex gap-2"><button type="button" className="btn-outline text-xs" onClick={() => edit(group)}>Edit</button><button type="button" className="btn-outline text-xs" onClick={() => remove(group)}>Delete</button></div></div>
-            <p className="text-xs text-muted">{group.modules?.length || 0} modules · {group.members?.length || 0} members</p>
+            <p className="text-xs text-muted">{group.modules?.length || 0} modules · {group.permissions?.length || 0} actions · {group.members?.length || 0} members</p>
           </article>) : <EmptyState title="No permission groups" subtitle="Create a group to give members shared module visibility." />}
         </section>
       </div>

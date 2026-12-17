@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const client = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   withCredentials: true,
   timeout: 15000,
   headers: {
@@ -11,6 +11,7 @@ const client = axios.create({
 
 let accessToken = null;
 let refreshingPromise = null;
+let impersonatingMode = false;
 
 export function setAccessToken(token) {
   accessToken = token;
@@ -18,6 +19,10 @@ export function setAccessToken(token) {
 
 export function getAccessToken() {
   return accessToken;
+}
+
+export function setImpersonatingMode(value) {
+  impersonatingMode = Boolean(value);
 }
 
 function expireSession() {
@@ -43,6 +48,10 @@ client.interceptors.response.use(
 
     if (status === 401 && original && !original._retry && !url.includes('/auth/login') && !url.includes('/auth/refresh')) {
       original._retry = true;
+      if (impersonatingMode) {
+        expireSession();
+        return Promise.reject(error);
+      }
       try {
         if (!refreshingPromise) {
           refreshingPromise = client.post('/auth/refresh').finally(() => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import api from '../api/client.js';
 import DetailTableRow from '../components/DetailTableRow.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useNavigate } from 'react-router-dom';
 
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
@@ -12,8 +13,10 @@ const filterOptions = [
   { value: 'service_technician', label: 'Service Technicians' },
   { value: 'asset_user', label: 'Asset Users' },
   { value: 'deleted', label: 'Deleted Users' },
-  { value: 'active', label: 'Login Enabled' },
-  { value: 'inactive', label: 'Login Disabled' },
+  { value: 'active', label: 'Active Accounts' },
+  { value: 'inactive', label: 'Inactive Accounts' },
+  { value: 'login-enabled', label: 'Can Log In' },
+  { value: 'inventory-only', label: 'Inventory Only' },
 ];
 
 function getRoleLabel(role) {
@@ -31,12 +34,14 @@ function getRolePill(role) {
 }
 
 export default function Users() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, beginImpersonation } = useAuth();
+  const navigate = useNavigate();
   const [users, setUsers] = useState([]);
   const [institutions, setInstitutions] = useState([]);
   const [institutionsLoading, setInstitutionsLoading] = useState(currentUser?.role === 'superadmin');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [page, setPage] = useState(1);
@@ -46,6 +51,11 @@ export default function Users() {
   const [createError, setCreateError] = useState('');
   const [assigningUser, setAssigningUser] = useState(null);
   const [assignmentInstitutionId, setAssignmentInstitutionId] = useState('');
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [assignedInventory, setAssignedInventory] = useState(null);
+  const [permissionGroups, setPermissionGroups] = useState([]);
+  const [selectedGroupIds, setSelectedGroupIds] = useState([]);
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [assignmentError, setAssignmentError] = useState('');
   const [assigning, setAssigning] = useState(false);
   const [createForm, setCreateForm] = useState({
@@ -55,6 +65,7 @@ export default function Users() {
     confirmPassword: '',
     role: 'asset_user',
     institutionId: '',
+    loginEnabled: true,
   });
 
   const loadUsers = useCallback(async () => {
@@ -63,8 +74,12 @@ export default function Users() {
     try {
       const params = {};
       if (search.trim()) params.search = search.trim();
+      const activeInstitutionId = currentUser?.institution?.id || currentUser?.institution?._id;
+      if (currentUser?.role === 'superadmin' && activeInstitutionId) params.institutionId = activeInstitutionId;
       if (filter !== 'all') {
         if (filter === 'deleted') params.deleted = true;
+        else if (filter === 'login-enabled') params.loginEnabled = true;
+        else if (filter === 'inventory-only') params.loginEnabled = false;
         else if (filter === 'active') params.active = true;
         else if (filter === 'inactive') params.active = false;
         else params.role = filter;
@@ -78,7 +93,7 @@ export default function Users() {
     } finally {
       setLoading(false);
     }
-  }, [filter, search]);
+  }, [filter, search, currentUser?.role, currentUser?.institution?.id, currentUser?.institution?._id]);
 
   useEffect(() => {
     loadUsers();
@@ -119,6 +134,7 @@ export default function Users() {
   }, [users, page, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(users.length / pageSize));
+  const selectableUsers = visibleUsers.filter((user) => (user.id || user._id) !== (currentUser?.id || currentUser?._id));
 
   const handleStatusToggle = async (user) => {
     try {
@@ -139,6 +155,67 @@ export default function Users() {
     }
   };
 
+  const runBulkAction = async (action, updates) => {
+    if (!selectedIds.length) return;
+    if (['delete', 'checkin'].includes(action) && !window.confirm(`${action === 'delete' ? 'Soft-delete' : 'Check in inventory for'} ${selectedIds.length} selected users?`)) return;
+    try {
+      const { data } = await api.post('/users/bulk-actions', { userIds: selectedIds, action, updates });
+      setNotice(action === 'password_reset' ? `${data.sent || 0} password reset link(s) sent.` : action === 'email_assigned' ? `${data.sent || 0} assigned item list(s) sent.` : 'Selected user accounts updated.');
+      setSelectedIds([]);
+      await loadUsers();
+    } catch (err) { setError(err?.response?.data?.message || 'Bulk user action failed.'); }
+  };
+
+  const runBulkDelete = async () => {
+    if (!selectedIds.length || !window.confirm(`Check in active inventory and soft-delete ${selectedIds.length} selected users?`)) return;
+    try {
+      await api.post('/users/bulk-actions', { userIds: selectedIds, action: 'checkin' });
+      await api.post('/users/bulk-actions', { userIds: selectedIds, action: 'delete' });
+      setNotice('Selected accounts were checked in and soft-deleted.');
+      setSelectedIds([]);
+      await loadUsers();
+    } catch (err) { setError(err?.response?.data?.message || 'Could not complete bulk check-in and delete.'); }
+  };
+
+  const handleMerge = async () => {
+    if (selectedIds.length !== 2) return;
+    const survivor = users.find((entry) => (entry.id || entry._id) === selectedIds[0]);
+    const source = users.find((entry) => (entry.id || entry._id) === selectedIds[1]);
+    if (!window.confirm(`Merge ${source?.name} into ${survivor?.name}? The second selected account will be soft-deleted.`)) return;
+    try {
+      await api.post(`/users/${selectedIds[1]}/merge`, { targetUserId: selectedIds[0] });
+      setSelectedIds([]);
+      await loadUsers();
+    } catch (err) { setError(err?.response?.data?.message || 'Could not merge users.'); }
+  };
+
+  const handleTransfer = async (source) => {
+    const targetEmail = window.prompt('Enter the recipient email address:');
+    if (!targetEmail) return;
+    const target = users.find((entry) => entry.email?.toLowerCase() === targetEmail.trim().toLowerCase());
+    if (!target) { setError('Recipient must be visible in this institution’s People list.'); return; }
+    try {
+      const { data } = await api.post(`/users/${source.id || source._id}/transfer-inventory`, { targetUserId: target.id || target._id });
+      window.alert(`${data.transferred} inventory records transferred to ${target.name}.`);
+    } catch (err) { setError(err?.response?.data?.message || 'Could not transfer inventory.'); }
+  };
+
+  const showAssigned = async (person) => {
+    try {
+      const { data } = await api.get(`/users/${person.id || person._id}/assigned-items`);
+      setAssignedInventory(data);
+    } catch (err) { setError(err?.response?.data?.message || 'Could not load assigned inventory.'); }
+  };
+
+  const openPermissionGroupPicker = async () => {
+    try {
+      const { data } = await api.get('/permission-groups');
+      setPermissionGroups(data.groups || []);
+      setSelectedGroupIds([]);
+      setGroupDialogOpen(true);
+    } catch (err) { setError(err?.response?.data?.message || 'Could not load permission groups.'); }
+  };
+
   const openCreateForm = () => {
     setCreateError('');
     const currentInstitutionId = currentUser?.institution?.id || currentUser?.institution?._id || '';
@@ -152,6 +229,7 @@ export default function Users() {
       confirmPassword: '',
       role: 'asset_user',
       institutionId: selectedInstitutionId,
+      loginEnabled: true,
     });
     setCreateOpen(true);
   };
@@ -159,7 +237,7 @@ export default function Users() {
   const handleCreate = async (event) => {
     event.preventDefault();
     setCreateError('');
-    if (createForm.password !== createForm.confirmPassword) {
+    if (createForm.loginEnabled && createForm.password !== createForm.confirmPassword) {
       setCreateError('The passwords do not match.');
       return;
     }
@@ -173,12 +251,13 @@ export default function Users() {
       await api.post('/users', {
         name: createForm.name.trim(),
         email: createForm.email.trim(),
-        password: createForm.password,
+        ...(createForm.loginEnabled ? { password: createForm.password } : {}),
+        loginEnabled: createForm.loginEnabled,
         role: currentUser?.role === 'superadmin' ? createForm.role : 'asset_user',
         ...(currentUser?.role === 'superadmin' ? { institutionId: createForm.institutionId } : {}),
       });
       setCreateOpen(false);
-      setCreateForm({ name: '', email: '', password: '', confirmPassword: '', role: 'asset_user', institutionId: '' });
+      setCreateForm({ name: '', email: '', password: '', confirmPassword: '', role: 'asset_user', institutionId: '', loginEnabled: true });
       await loadUsers();
     } catch (err) {
       setCreateError(err?.response?.data?.message || 'Could not create user.');
@@ -261,6 +340,21 @@ export default function Users() {
         </div>
 
         {error && <div className="mx-5 mb-3 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        {notice && <div className="mx-5 mb-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700" role="status">{notice}</div>}
+
+        {selectedIds.length > 0 && <div className="mx-5 mb-3 flex flex-wrap items-center gap-2 rounded border border-sky-200 bg-sky-50 p-3 text-xs">
+          <strong>{selectedIds.length} selected</strong>
+          <button className="btn-outline" onClick={() => runBulkAction('checkin')}>Bulk check-in</button>
+          <button className="btn-outline" onClick={() => runBulkAction('email_assigned')}>Email assigned list</button>
+          <button className="btn-outline" onClick={() => runBulkAction('password_reset')}>Send reset link</button>
+          <button className="btn-outline" onClick={() => runBulkAction('edit', { active: false })}>Disable accounts</button>
+          <button className="btn-outline" onClick={() => runBulkAction('edit', { active: true })}>Enable accounts</button>
+          <button className="btn-outline" onClick={() => { const department = window.prompt('Set department for selected users:'); if (department !== null) runBulkAction('edit', { department }); }}>Set department</button>
+          <button className="btn-outline" onClick={openPermissionGroupPicker}>Set permission groups</button>
+          <button className="btn-outline text-red-700" onClick={runBulkDelete}>Check in &amp; delete</button>
+          <button className="btn-outline" disabled={selectedIds.length !== 2} onClick={handleMerge}>Merge selected (first keeps account)</button>
+          <button className="text-slate-500 underline" onClick={() => setSelectedIds([])}>Clear</button>
+        </div>}
 
         <div className="px-5 pb-4">
           <div className="flex flex-col gap-3 border-t border-slate-300 py-3 md:flex-row md:items-center md:justify-between">
@@ -296,6 +390,7 @@ export default function Users() {
           <table className="min-w-full border-separate border-spacing-0">
             <thead>
               <tr className="bg-[#dfe3e7] text-left text-sm font-semibold text-slate-700">
+                <th className="border-b border-t border-slate-300 px-3 py-3"><input aria-label="Select visible users" type="checkbox" checked={selectableUsers.length > 0 && selectableUsers.every((user) => selectedIds.includes(user.id || user._id))} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...new Set([...current, ...selectableUsers.map((user) => user.id || user._id)])] : current.filter((id) => !selectableUsers.some((user) => (user.id || user._id) === id)))} /></th>
                 <th className="border-b border-t border-slate-300 px-3 py-3">Username</th>
                 <th className="border-b border-t border-slate-300 px-3 py-3">Name</th>
                 <th className="border-b border-t border-slate-300 px-3 py-3">Title</th>
@@ -310,11 +405,11 @@ export default function Users() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan="9" className="px-3 py-10 text-center text-slate-500">Loading users...</td>
+                  <td colSpan="10" className="px-3 py-10 text-center text-slate-500">Loading users...</td>
                 </tr>
               ) : visibleUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="9" className="px-3 py-10 text-center text-slate-500">No users found.</td>
+                  <td colSpan="10" className="px-3 py-10 text-center text-slate-500">No users found.</td>
                 </tr>
               ) : (
                 visibleUsers.map((user) => {
@@ -327,6 +422,7 @@ export default function Users() {
                     || (currentUser?.role === 'admin' && user.role === 'asset_user');
                   return (
                     <DetailTableRow key={userId} record={user} title="User details" className="border-b border-slate-200 bg-white hover:bg-slate-50">
+                      <td className="border-b border-slate-200 px-3 py-3"><input type="checkbox" aria-label={`Select ${user.name}`} disabled={userId === (currentUser?.id || currentUser?._id)} checked={selectedIds.includes(userId)} onChange={(event) => setSelectedIds((current) => event.target.checked ? [...current, userId] : current.filter((id) => id !== userId))} /></td>
                       <td className="border-b border-slate-200 px-3 py-3 align-middle text-slate-700">{username}</td>
                       <td className="border-b border-slate-200 px-3 py-3 align-middle text-slate-700">{user.name || '—'}</td>
                       <td className="border-b border-slate-200 px-3 py-3 align-middle text-slate-700">{user.title || '—'}</td>
@@ -346,6 +442,9 @@ export default function Users() {
                         <div className="flex items-center justify-end gap-2">
                           {canManageAccount ? (
                             <>
+                              <button type="button" onClick={() => showAssigned(user)} className="flex h-8 items-center justify-center rounded border border-slate-300 bg-white px-2 text-xs" title="View and print assigned items">Items</button>
+                              <button type="button" onClick={() => handleTransfer(user)} className="flex h-8 items-center justify-center rounded border border-slate-300 bg-white px-2 text-xs" title="Transfer active inventory">Transfer</button>
+                              {currentUser?.role === 'superadmin' && userId !== (currentUser.id || currentUser._id) && <button type="button" onClick={async () => { const reason = window.prompt('Reason for impersonation (recorded in the audit log):'); if (reason) { try { await beginImpersonation(userId, reason); navigate('/my-assets'); } catch (err) { setError(err?.response?.data?.message || 'Could not start impersonation.'); } } }} className="flex h-8 items-center justify-center rounded border border-amber-300 bg-amber-50 px-2 text-xs" title="Troubleshoot as this user">Login as</button>}
                               {currentUser?.role === 'superadmin' && (
                                 <button
                                   type="button"
@@ -356,7 +455,7 @@ export default function Users() {
                                   Assign
                                 </button>
                               )}
-                              <button type="button" onClick={() => handleStatusToggle(user)} className={`flex h-8 w-8 items-center justify-center rounded text-sm ${user.active ? 'bg-[#3e95d1] text-white' : 'bg-[#e7a86d] text-white'}`} title={user.active ? 'Disable login' : 'Enable login'}>{user.active ? '✓' : '⏳'}</button>
+                              <button type="button" onClick={() => handleStatusToggle(user)} className={`flex h-8 w-8 items-center justify-center rounded text-sm ${user.active ? 'bg-[#3e95d1] text-white' : 'bg-[#e7a86d] text-white'}`} title={user.active ? 'Disable account' : 'Enable account'}>{user.active ? '✓' : '⏳'}</button>
                               <button type="button" onClick={() => handleDelete(user)} className="flex h-8 w-8 items-center justify-center rounded bg-[#e76a6a] text-sm text-white" title="Delete user">✕</button>
                             </>
                           ) : <span className="text-xs text-slate-400">—</span>}
@@ -375,7 +474,7 @@ export default function Users() {
           <form onSubmit={handleCreate} className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
             <div>
               <h2 id="create-user-title" className="text-xl font-semibold text-slate-900">Create user</h2>
-              <p className="mt-1 text-sm text-slate-500">The username is the email address. Set an initial password for this account.</p>
+              <p className="mt-1 text-sm text-slate-500">Create a login account or an inventory-only person record.</p>
             </div>
             {createError && <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">{createError}</div>}
             <label className="block space-y-1 text-sm font-medium text-slate-700">
@@ -417,20 +516,36 @@ export default function Users() {
                 {!institutionsLoading && !institutions.length && <span className="block text-xs text-red-600">No active institutions available. Add or activate an institution first.</span>}
               </label>
             )}
-            <label className="block space-y-1 text-sm font-medium text-slate-700">
-              Initial password
-              <input className="input" type="password" value={createForm.password} onChange={(event) => setCreateForm((form) => ({ ...form, password: event.target.value }))} required minLength={8} maxLength={128} autoComplete="new-password" />
-            </label>
-            <label className="block space-y-1 text-sm font-medium text-slate-700">
-              Confirm password
-              <input className="input" type="password" value={createForm.confirmPassword} onChange={(event) => setCreateForm((form) => ({ ...form, confirmPassword: event.target.value }))} required minLength={8} maxLength={128} autoComplete="new-password" />
-            </label>
-            <p className="text-xs text-slate-500">Passwords are stored securely and cannot be viewed later. Users can reset them from the login page.</p>
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" checked={createForm.loginEnabled} onChange={(event) => setCreateForm((form) => ({ ...form, loginEnabled: event.target.checked }))} />This person can log in</label>
+            {createForm.loginEnabled && <>
+              <label className="block space-y-1 text-sm font-medium text-slate-700">Initial password<input className="input" type="password" value={createForm.password} onChange={(event) => setCreateForm((form) => ({ ...form, password: event.target.value }))} required minLength={8} maxLength={128} autoComplete="new-password" /></label>
+              <label className="block space-y-1 text-sm font-medium text-slate-700">Confirm password<input className="input" type="password" value={createForm.confirmPassword} onChange={(event) => setCreateForm((form) => ({ ...form, confirmPassword: event.target.value }))} required minLength={8} maxLength={128} autoComplete="new-password" /></label>
+              <p className="text-xs text-slate-500">Passwords are stored securely and cannot be viewed later. Users can reset them from the login page.</p>
+            </>}
             <div className="flex justify-end gap-3 pt-2">
               <button type="button" onClick={() => setCreateOpen(false)} disabled={creating} className="btn-outline">Cancel</button>
               <button type="submit" disabled={creating || (currentUser?.role === 'superadmin' && (institutionsLoading || !institutions.length))} className="btn-primary">{creating ? 'Creating…' : 'Create user'}</button>
             </div>
           </form>
+        </div>
+      )}
+      {assignedInventory && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4" role="presentation">
+          <section className="max-h-[85vh] w-full max-w-3xl space-y-4 overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="assigned-items-title">
+            <div className="flex items-center justify-between gap-3"><div><h2 id="assigned-items-title" className="text-xl font-semibold">Assigned items · {assignedInventory.user.name}</h2><p className="text-sm text-slate-500">{assignedInventory.user.email}</p></div><button className="btn-outline" onClick={() => window.print()}>Print</button></div>
+            {[['Assets', assignedInventory.assets.map((entry) => `${entry.asset?.assetTag || 'Asset'} · ${entry.asset?.name || 'Unknown'} · ${entry.status}`)], ['Accessories', assignedInventory.accessories.map((entry) => `${entry.item} · qty ${entry.quantity} · ${entry.checkinDate ? 'returned' : 'checked out'}`)], ['Consumables', assignedInventory.consumables.map((entry) => `${entry.item} · qty ${entry.quantity} · issued ${new Date(entry.issuedDate).toLocaleDateString()}`)], ['Licenses', assignedInventory.licenses.map((entry) => `${entry.item}${entry.vendor ? ` · ${entry.vendor}` : ''}`)]].map(([title, entries]) => <section key={title}><h3 className="mb-2 text-sm font-semibold">{title}</h3>{entries.length ? <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">{entries.map((entry, index) => <li key={`${title}-${index}`}>{entry}</li>)}</ul> : <p className="text-sm text-slate-400">None</p>}</section>)}
+            <div className="flex justify-end"><button className="btn-outline" onClick={() => setAssignedInventory(null)}>Close</button></div>
+          </section>
+        </div>
+      )}
+      {groupDialogOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <section className="w-full max-w-lg space-y-4 rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="bulk-groups-title">
+            <h2 id="bulk-groups-title" className="text-xl font-semibold">Set permission groups</h2>
+            <p className="text-sm text-slate-500">The selected users will receive exactly these groups.</p>
+            <div className="max-h-72 space-y-2 overflow-y-auto">{permissionGroups.map((group) => <label key={group._id} className="flex items-start gap-2 rounded border border-slate-200 p-3 text-sm"><input type="checkbox" checked={selectedGroupIds.includes(group._id)} onChange={(event) => setSelectedGroupIds((current) => event.target.checked ? [...current, group._id] : current.filter((id) => id !== group._id))} /><span><strong>{group.name}</strong>{group.description && <span className="block text-xs text-slate-500">{group.description}</span>}</span></label>)}{!permissionGroups.length && <p className="text-sm text-slate-500">No permission groups are configured.</p>}</div>
+            <div className="flex justify-end gap-2"><button className="btn-outline" onClick={() => setGroupDialogOpen(false)}>Cancel</button><button className="btn-primary" disabled={!permissionGroups.length} onClick={async () => { await runBulkAction('edit', { permissionGroups: selectedGroupIds }); setGroupDialogOpen(false); }}>Apply groups</button></div>
+          </section>
         </div>
       )}
       {assigningUser && (

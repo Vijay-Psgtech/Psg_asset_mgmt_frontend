@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext.jsx';
 import client from '../api/client.js';
 import ProfileAvatar from '../components/ProfileAvatar.jsx';
+import { Link } from 'react-router-dom';
 
 function splitName(name = '') {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -17,6 +18,7 @@ export default function Profile() {
   const [darkMode, setDarkMode] = useState(() => user?.preferences?.theme === 'midnight' || localStorage.getItem('assetrak_theme') === 'midnight');
   const [soundEffects, setSoundEffects] = useState(() => user?.preferences?.soundEffects ?? true);
   const [confetti, setConfetti] = useState(() => user?.preferences?.confetti ?? true);
+  const [locale, setLocale] = useState(user?.preferences?.locale || 'en');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -28,7 +30,8 @@ export default function Profile() {
     setDarkMode(user?.preferences?.theme === 'midnight');
     setSoundEffects(user?.preferences?.soundEffects ?? true);
     setConfetti(user?.preferences?.confetti ?? true);
-  }, [user?.name, user?.email, user?.location, user?.phone, user?.website, user?.avatar, user?.preferences?.theme, user?.preferences?.soundEffects, user?.preferences?.confetti]);
+    setLocale(user?.preferences?.locale || 'en');
+  }, [user?.name, user?.email, user?.location, user?.phone, user?.website, user?.avatar, user?.preferences?.theme, user?.preferences?.soundEffects, user?.preferences?.confetti, user?.preferences?.locale]);
 
   const update = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
   const updateExtra = (key, value) => setExtras((previous) => ({ ...previous, [key]: value }));
@@ -46,7 +49,7 @@ export default function Profile() {
         phone: extras.phone,
         website: extras.website,
         avatar,
-        preferences: { theme: darkMode ? 'midnight' : 'royal', soundEffects, confetti },
+        preferences: { theme: darkMode ? 'midnight' : 'royal', soundEffects, confetti, locale },
       });
       updateUser(data.user);
       setMessage('Your profile has been updated.');
@@ -78,6 +81,7 @@ export default function Profile() {
       <div>
         <h1 className="text-3xl font-bold text-ink">Profile settings</h1>
         <p className="mt-1 text-sm text-muted">Manage your account details and workspace preferences.</p>
+        <Link className="btn-outline mt-3 inline-flex text-xs" to="/privacy">Privacy Center</Link>
       </div>
       <form onSubmit={save} className="space-y-6">
         <section className="card overflow-hidden">
@@ -111,7 +115,7 @@ export default function Profile() {
         <section className="card overflow-hidden">
           <h2 className="border-l-4 border-accent bg-[#f3f4f6] px-5 py-3 text-base font-semibold text-ink">Display Preferences</h2>
           <div className="space-y-5 p-5 sm:p-7">
-            <Preference label="Language" description="Language selection is managed by the current portal configuration."><span className="preference-note">English</span></Preference>
+            <Preference label="Language" description="Choose your personal workspace language."><select className="input max-w-xs" value={locale} onChange={(event) => setLocale(event.target.value)}><option value="en">English</option><option value="hi">हिन्दी</option><option value="ta">தமிழ்</option></select></Preference>
             <Preference label="Header Nav Link Color" description="Header colors follow the active portal theme."><span className="color-swatch bg-[#2563eb]" /></Preference>
             <Preference label="Link Color for Light Mode" description="Used for links when the light workspace theme is active."><span className="color-swatch bg-[#2563eb]" /></Preference>
             <Preference label="Link Color for Dark Mode" description="Used for links when the midnight workspace theme is active."><span className="color-swatch bg-[#60a5fa]" /></Preference>

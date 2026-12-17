@@ -6,6 +6,7 @@ import api from '../api/client.js';
 import DetailTableRow from '../components/DetailTableRow.jsx';
 
 const statusLabels = {
+  pending_deployment: 'Pending deployment',
   available: 'Ready to deploy',
   assigned: 'Assigned',
   in_maintenance: 'In maintenance',
@@ -14,6 +15,7 @@ const statusLabels = {
 };
 
 const statusColors = {
+  pending_deployment: '#7c3aed',
   available: '#2563eb',
   assigned: '#0f766e',
   in_maintenance: '#d97706',
@@ -57,6 +59,7 @@ function PanelHeader({ title, detail, action }) {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const canViewWarrantyReminders = ['admin', 'superadmin'].includes(user?.role);
   const [summary, setSummary] = useState(null);
   const [activity, setActivity] = useState([]);
   const [warrantyReminders, setWarrantyReminders] = useState([]);
@@ -70,7 +73,9 @@ export default function Dashboard() {
       api.get('/dashboard/summary'),
       api.get('/dashboard/activity', { params: { limit: 8 } }),
       api.get('/requirements/summary'),
-      api.get('/assets/warranty-reminders', { params: { days: 30 } }),
+      canViewWarrantyReminders
+        ? api.get('/assets/warranty-reminders', { params: { days: 30 } })
+        : Promise.resolve({ data: { data: [] } }),
       api.get('/assets/configuration'),
     ]);
 
@@ -103,7 +108,7 @@ export default function Dashboard() {
     }
     setError(failures.join(' '));
     setLoading(false);
-  }, []);
+  }, [canViewWarrantyReminders]);
 
   useEffect(() => {
     load();
@@ -128,8 +133,11 @@ export default function Dashboard() {
 
     {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
 
-    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <Metric label="Total assets" value={summary?.totalAssets} detail="Across every lifecycle state" tone="blue" to="/assets" />
+      <Metric label="Accessories" value={summary?.totals?.accessories} detail="Reusable issued stock" tone="teal" to="/accessories" />
+      <Metric label="Consumables" value={summary?.totals?.consumables} detail="Issue and replenishment stock" tone="amber" to="/consumables" />
+      <Metric label="Components" value={summary?.totals?.components} detail="Tracked inventory parts" tone="slate" to="/components" />
       <Metric label="Active assignments" value={summary?.activeAssignments} detail={`${formatNumber(summary?.overdueAssignments)} overdue return${summary?.overdueAssignments === 1 ? '' : 's'}`} tone="teal" to="/assignments" />
       <Metric label="Maintenance queue" value={summary?.maintenanceDue} detail="Open or scheduled work" tone="amber" to="/maintenance" />
       {summary?.ticketDashboardEnabled && <Metric label="Open tickets" value={summary.openTickets} detail="Open, in progress, or waiting" tone="slate" to="/tickets" />}
@@ -157,10 +165,10 @@ export default function Dashboard() {
       </div>
     </section>}
 
-    <section className="dashboard-panel overflow-hidden">
+    {canViewWarrantyReminders && <section className="dashboard-panel overflow-hidden">
       <PanelHeader title="Warranty reminders" detail="Assets with coverage ending in the next 30 days" action={<Link to="/calendar?types=warranty" className="text-xs font-semibold text-accent hover:underline">Open calendar →</Link>} />
       {warrantyReminders.length ? <div className="divide-y divide-line">{warrantyReminders.map((asset) => <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3" key={asset._id}><div><strong className="text-sm text-ink">{asset.name}</strong><span className="ml-2 font-mono text-xs text-muted">{asset.assetTag}</span></div><div className="text-right text-xs text-muted">{asset.category} · expires {new Date(asset.warrantyExpiry).toLocaleDateString()}</div></div>)}</div> : <p className="px-5 py-5 text-sm text-muted">{loading ? 'Checking upcoming warranty dates…' : 'No warranties expire in the next 30 days.'}</p>}
-    </section>
+    </section>}
 
     <section className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(330px,0.65fr)]">
       <div className="dashboard-panel overflow-hidden"><PanelHeader title="Recent activity" detail="The latest changes recorded in the system" action={<Link to="/audit-log" className="text-xs font-semibold text-accent hover:underline">Open audit log →</Link>} /><div className="overflow-x-auto"><table className="data-table w-full min-w-[620px] text-left"><thead><tr><th>Event</th><th>Performed by</th><th>Target</th><th className="text-right">When</th></tr></thead><tbody>{loading ? <tr><td colSpan="4" className="px-5 py-12 text-center text-sm text-muted">Loading recent activity...</td></tr> : activity.length ? activity.map((log) => <DetailTableRow key={log._id} record={log} title="Audit log entry"><td><span className="activity-marker" /><span className="font-medium capitalize text-ink">{log.action?.replace(/_/g, ' ')}</span></td><td className="text-muted">{log.performedBy?.name || 'System'}</td><td className="font-medium text-accent">{log.entityLabel || log.entityType}</td><td className="text-right text-muted">{log.createdAt ? new Date(log.createdAt).toLocaleDateString() : '—'}</td></DetailTableRow>) : <tr><td colSpan="4" className="px-5 py-12 text-center text-sm text-muted">No recent activity recorded.</td></tr>}</tbody></table></div></div>

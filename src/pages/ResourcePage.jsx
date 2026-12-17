@@ -36,7 +36,7 @@ const CONFIG = {
       ['description', 'Description', 'textarea'],    
       ['active', 'Active', 'select', ['true', 'false']],
     ],
-    defaultForm: () => ({ name: '', category: 'Other', description: '', active: 'true' }),
+    defaultForm: () => ({ name: '', category: 'Other', description: '', active: 'true', items: [] }),
     buildPayload: (form) => ({ ...form, active: form.active === 'true' || form.active === true }),
   },
 };
@@ -52,6 +52,12 @@ export default function ResourcePage({ kind }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [kitInventory, setKitInventory] = useState({ assets: [], components: [] });
+  const [kitItemChoice, setKitItemChoice] = useState('');
+  const [kitItemQuantity, setKitItemQuantity] = useState(1);
+  const [checkoutKit, setCheckoutKit] = useState(null);
+  const [checkoutForm, setCheckoutForm] = useState({ name: '', email: '', dueDate: '', notes: '' });
+  const [checkouts, setCheckouts] = useState([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -63,12 +69,27 @@ export default function ResourcePage({ kind }) {
       });
       const { data } = await api.get(config.endpoint, { params });
       setItems(data.data || []);
+      if (kind === 'kits') {
+        const { data: checkoutData } = await api.get('/kits/checkouts', { params: { status: 'checked_out' } });
+        setCheckouts(checkoutData.data || []);
+      }
     } catch (err) {
       setError(err.response?.data?.message || `Could not load ${config.title.toLowerCase()}.`);
     } finally {
       setLoading(false);
     }
-  }, [config.endpoint, config.title, filters, search]);
+  }, [config.endpoint, config.title, filters, kind, search]);
+
+  const loadKitInventory = useCallback(async () => {
+    if (kind !== 'kits') return;
+    try {
+      const [{ data: assetData }, { data: componentData }] = await Promise.all([
+        api.get('/assets', { params: { status: 'available', limit: 100 } }),
+        api.get('/components', { params: { status: 'available', limit: 100 } }),
+      ]);
+      setKitInventory({ assets: assetData.items || [], components: componentData.data || [] });
+    } catch (err) { setError(err.response?.data?.message || 'Could not load available kit inventory.'); }
+  }, [kind]);
 
   useEffect(() => {
     const timer = setTimeout(load, 200);
@@ -100,6 +121,35 @@ export default function ResourcePage({ kind }) {
     }
   };
 
+  const addKitItem = () => {
+    if (!kitItemChoice) return;
+    const [type, id] = kitItemChoice.split(':');
+    const source = (type === 'asset' ? kitInventory.assets : kitInventory.components).find((candidate) => candidate._id === id);
+    if (!source) return;
+    const item = { name: source.name, quantity: type === 'asset' ? 1 : Math.max(1, Number(kitItemQuantity) || 1), [type]: id };
+    setForm((current) => ({ ...current, items: [...(current.items || []), item] }));
+    setKitItemChoice(''); setKitItemQuantity(1);
+  };
+
+  const checkout = async (event) => {
+    event.preventDefault(); setSaving(true); setError('');
+    try {
+      await api.post(`/kits/${checkoutKit._id}/checkout`, {
+        assignedTo: { name: checkoutForm.name, email: checkoutForm.email, department: '' },
+        dueDate: checkoutForm.dueDate || undefined,
+        notes: checkoutForm.notes,
+      });
+      setCheckoutKit(null); setCheckoutForm({ name: '', email: '', dueDate: '', notes: '' }); await load();
+    } catch (err) { setError(err.response?.data?.message || 'Could not check out this kit.'); }
+    finally { setSaving(false); }
+  };
+
+  const checkinKit = async (checkoutId) => {
+    setError('');
+    try { await api.patch(`/kits/checkouts/${checkoutId}/checkin`); await load(); }
+    catch (err) { setError(err.response?.data?.message || 'Could not check in this kit.'); }
+  };
+
   const edit = (item) => {
     const nextForm = { ...config.defaultForm() };
     Object.entries(item).forEach(([key, value]) => {
@@ -107,6 +157,15 @@ export default function ResourcePage({ kind }) {
         nextForm[key] = value === null || value === undefined ? nextForm[key] : value;
       }
     });
+    if (kind === 'kits') {
+      nextForm.items = (item.items || []).map((kitItem) => ({
+        name: kitItem.name,
+        quantity: kitItem.quantity,
+        ...(kitItem.asset ? { asset: kitItem.asset._id || kitItem.asset } : {}),
+        ...(kitItem.component ? { component: kitItem.component._id || kitItem.component } : {}),
+      }));
+      loadKitInventory();
+    }
     setForm(nextForm);
     setEditingId(item._id);
     setShowForm(true);
@@ -135,7 +194,7 @@ export default function ResourcePage({ kind }) {
           <h1 className="mt-2 text-3xl font-semibold text-ink">{config.title}</h1>
           <p className="mt-1 text-sm text-muted">Manage live records with dynamic filters and editable fields.</p>
         </div>
-        <button type="button" onClick={() => { setShowForm((value) => !value); if (showForm) resetForm(); else setForm(config.defaultForm()); }} className="btn-primary text-xs">
+        <button type="button" onClick={() => { setShowForm((value) => !value); if (showForm) resetForm(); else { setForm(config.defaultForm()); loadKitInventory(); } }} className="btn-primary text-xs">
           {showForm ? 'Close' : `Add ${config.singular}`}
         </button>
       </div>
@@ -205,6 +264,14 @@ export default function ResourcePage({ kind }) {
               </label>
             );
           })}
+          {kind === 'kits' && <fieldset className="space-y-3 sm:col-span-2"><legend className="label">Kit contents</legend>
+            <div className="grid gap-2 sm:grid-cols-[1fr_120px_auto]">
+              <select className="input" value={kitItemChoice} onFocus={loadKitInventory} onChange={(event) => setKitItemChoice(event.target.value)}><option value="">Choose an available asset or component</option><optgroup label="Serialized assets">{kitInventory.assets.map((asset) => <option key={asset._id} value={`asset:${asset._id}`}>{asset.name} · {asset.assetTag}</option>)}</optgroup><optgroup label="Components">{kitInventory.components.filter((component) => component.quantity > 0).map((component) => <option key={component._id} value={`component:${component._id}`}>{component.name} · {component.quantity} available</option>)}</optgroup></select>
+              <input aria-label="Component quantity" className="input" type="number" min="1" value={kitItemQuantity} onChange={(event) => setKitItemQuantity(event.target.value)} />
+              <button type="button" className="btn-outline" onClick={addKitItem} disabled={!kitItemChoice}>Add item</button>
+            </div>
+            <ul className="space-y-2">{(form.items || []).map((item, index) => <li key={`${item.asset || item.component}-${index}`} className="flex items-center justify-between rounded border border-line p-2 text-sm"><span>{item.name} · quantity {item.quantity}</span><button type="button" className="text-red-600" onClick={() => setForm((current) => ({ ...current, items: current.items.filter((_, itemIndex) => itemIndex !== index) }))}>Remove</button></li>)}</ul>
+          </fieldset>}
           <div className="flex justify-end sm:col-span-2 gap-2">
             <button type="button" className="btn-outline text-xs" onClick={resetForm}>Cancel</button>
             <button className="btn-primary text-xs" disabled={saving}>{saving ? 'Saving...' : editingId ? 'Update record' : 'Save record'}</button>
@@ -246,13 +313,14 @@ export default function ResourcePage({ kind }) {
                     ) : (
                       <>
                         <td>{item.category || '—'}</td>
-                        <td>{item.description || '—'}</td>
+                        <td>{kind === 'kits' ? `${item.items?.length || 0} items${item.description ? ` · ${item.description}` : ''}` : item.description || '—'}</td>
                         <td>{item.institution?.name || item.institution?.code || '—'}</td>
                         <td>{item.active ? 'Active' : 'Inactive'}</td>
                       </>
                     )}
                     <td className="text-right">
                       <div className="flex justify-end gap-2">
+                        {kind === 'kits' && item.active && <button type="button" onClick={() => { setCheckoutKit(item); loadKitInventory(); }} className="text-xs text-emerald-700 hover:underline">Check out</button>}
                         <button type="button" onClick={() => edit(item)} className="text-xs text-blue-600 hover:underline">Edit</button>
                         <button type="button" onClick={() => remove(item._id)} className="text-xs text-red-600 hover:underline">Delete</button>
                       </div>
@@ -264,6 +332,8 @@ export default function ResourcePage({ kind }) {
           </div>
         )}
       </section>
+      {kind === 'kits' && <section className="card space-y-3 p-4"><h2 className="font-semibold text-ink">Checked-out kits</h2>{checkouts.length ? checkouts.map((checkoutItem) => <div key={checkoutItem._id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 text-sm"><span><strong>{checkoutItem.kit?.name || 'Kit'}</strong> · {checkoutItem.assignedTo?.name} · {checkoutItem.items?.length || 0} contents</span><button type="button" className="btn-outline text-xs" onClick={() => checkinKit(checkoutItem._id)}>Check in kit</button></div>) : <p className="text-sm text-muted">No kits are checked out.</p>}</section>}
+      {checkoutKit && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"><form onSubmit={checkout} className="w-full max-w-lg space-y-4 rounded-xl bg-white p-5"><h2 className="text-lg font-semibold">Check out {checkoutKit.name}</h2><label className="label">Assigned to<input className="input mt-1" required value={checkoutForm.name} onChange={(event) => setCheckoutForm((current) => ({ ...current, name: event.target.value }))} /></label><label className="label">Email<input className="input mt-1" type="email" value={checkoutForm.email} onChange={(event) => setCheckoutForm((current) => ({ ...current, email: event.target.value }))} /></label><label className="label">Due date<input className="input mt-1" type="date" value={checkoutForm.dueDate} onChange={(event) => setCheckoutForm((current) => ({ ...current, dueDate: event.target.value }))} /></label><label className="label">Notes<textarea className="input mt-1" value={checkoutForm.notes} onChange={(event) => setCheckoutForm((current) => ({ ...current, notes: event.target.value }))} /></label><div className="flex justify-end gap-2"><button type="button" className="btn-outline" onClick={() => setCheckoutKit(null)}>Cancel</button><button className="btn-primary" disabled={saving}>{saving ? 'Checking out…' : 'Check out kit'}</button></div></form></div>}
     </div>
   );
 }
