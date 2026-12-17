@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import api from '../api/client.js';
+import { createPortal } from 'react-dom';
 
 /**
  * `resource` is the API path segment: 'accessories' or 'consumables'.
@@ -72,7 +73,7 @@ export default function StockItemModal({ resource, item, onClose, onSaved }) {
     }
   };
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/35 p-2 sm:p-4">
       <div className="max-h-[calc(100dvh-1.5rem)] w-full max-w-[820px] overflow-y-auto rounded-md border border-white/10 bg-[#071d2d] shadow-[0_26px_65px_rgba(15,23,42,0.32)] sm:max-h-[calc(100dvh-2rem)]">
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-3 sm:px-5 sm:py-3.5">
@@ -153,7 +154,8 @@ export default function StockItemModal({ resource, item, onClose, onSaved }) {
           </div>
         </form>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
