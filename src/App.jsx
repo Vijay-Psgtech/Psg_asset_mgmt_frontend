@@ -5,6 +5,7 @@ import AppLayout, { hasMenuAccess, ModuleAccessContext, moduleForAccessKey } fro
 import { ErrorBanner } from './components/Common.jsx';
 import { RecordDetailsProvider } from './context/RecordDetailsContext.jsx';
 import { LocaleProvider } from './context/LocaleContext.jsx';
+import useAutoLogout from './hooks/useAutoLogout.jsx';
 
 const Login = lazy(() => import('./pages/Login.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
@@ -172,6 +173,7 @@ function NotFound() {
 
 export default function App() {
   const { bootstrapError, clearBootstrapError } = useAuth();
+  useAutoLogout(); // Automatically log out the user after a period of inactivity
 
   return (
     <RecordDetailsProvider>
